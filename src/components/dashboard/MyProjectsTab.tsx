@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   Pencil,
+  FileDown,
 } from "lucide-react";
 import {
   supabase,
@@ -23,7 +24,8 @@ import {
   UserAssignProjectRow,
 } from "@/lib/supabase";
 import { formatThaiDate } from "@/lib/thai";
-import { CertOrientation } from "@/lib/pdf";
+import { CertOrientation, openPdfInNewTab } from "@/lib/pdf";
+import { generateParticipantsReportPdfBytes } from "@/lib/participantsReportPdf";
 import {
   CertificateLayoutConfig,
   getDefaultLayout,
@@ -78,6 +80,7 @@ export function MyProjectsTab({ user }: Props) {
   // Participants modal
   const [viewingProject, setViewingProject] = useState<ProjectRow | null>(null);
   const [participants, setParticipants] = useState<UserAssignProjectRow[]>([]);
+  const [generatingReport, setGeneratingReport] = useState(false);
 
   const isAdmin = String(user._authentication_level) === "1";
 
@@ -394,6 +397,29 @@ export function MyProjectsTab({ user }: Props) {
       .eq("_project_id", p.id)
       .order("id", { ascending: true });
     setParticipants((data as UserAssignProjectRow[]) || []);
+  };
+
+  const handleGenerateParticipantsReportPdf = async () => {
+    if (!viewingProject) return;
+    if (participants.length === 0) {
+      alert("ยังไม่มีรายชื่อผู้เข้าร่วมอบรมสำหรับออกรายงาน");
+      return;
+    }
+    setGeneratingReport(true);
+    try {
+      const bytes = await generateParticipantsReportPdfBytes(
+        viewingProject,
+        participants
+      );
+      openPdfInNewTab(bytes, `participants-report-${viewingProject.id}.pdf`);
+    } catch (err) {
+      alert(
+        "ไม่สามารถสร้างรายงาน PDF ได้: " +
+          (err instanceof Error ? err.message : String(err))
+      );
+    } finally {
+      setGeneratingReport(false);
+    }
   };
 
   if (loading) {
@@ -852,19 +878,37 @@ export function MyProjectsTab({ user }: Props) {
       {viewingProject && (
         <div className="fixed inset-0 bg-gdms-navy900/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-3xl w-full shadow-2xl max-h-[85vh] flex flex-col overflow-hidden border border-gdms-gold/40">
-            <div className="bg-gdms-navy800 text-white px-6 py-4 flex items-center justify-between border-b-2 border-gdms-gold">
-              <div>
+            <div className="bg-gdms-navy800 text-white px-6 py-4 flex items-center justify-between gap-3 border-b-2 border-gdms-gold">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold">
                   รายชื่อผู้เข้าร่วมอบรม ({participants.length} คน)
                 </h3>
-                <p className="text-xs text-gdms-goldSoft">{viewingProject._project_name}</p>
+                <p className="text-xs text-gdms-goldSoft truncate">
+                  {viewingProject._project_name}
+                </p>
               </div>
-              <button
-                onClick={() => setViewingProject(null)}
-                className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition"
-              >
-                ปิด
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleGenerateParticipantsReportPdf}
+                  disabled={generatingReport || participants.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gdms-gold hover:bg-[#a38232] text-white text-xs font-semibold transition disabled:opacity-50"
+                >
+                  {generatingReport ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileDown className="w-3.5 h-3.5" />
+                  )}
+                  สร้างรายงานรายชื่อ PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingProject(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition"
+                >
+                  ปิด
+                </button>
+              </div>
             </div>
             <div className="overflow-y-auto flex-1">
               <table className="w-full text-sm text-left">
