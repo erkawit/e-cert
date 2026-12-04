@@ -11,6 +11,7 @@ import {
   X,
   CheckCircle2,
   Image as ImageIcon,
+  Pencil,
 } from "lucide-react";
 import {
   supabase,
@@ -23,7 +24,11 @@ import {
 } from "@/lib/supabase";
 import { formatThaiDate } from "@/lib/thai";
 import { CertOrientation } from "@/lib/pdf";
-import { CertificateLayoutConfig, getDefaultLayout } from "@/lib/certLayout";
+import {
+  CertificateLayoutConfig,
+  getDefaultLayout,
+  parseLayoutConfig,
+} from "@/lib/certLayout";
 import { CertificateLivePreview } from "./CertificateLivePreview";
 
 interface Props {
@@ -37,6 +42,8 @@ export function MyProjectsTab({ user }: Props) {
   const [loading, setLoading] = useState(true);
 
   const [showCreate, setShowCreate] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectRow | null>(null);
+  const [existingBackImageUrl, setExistingBackImageUrl] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
   // Create form state
@@ -202,7 +209,62 @@ export function MyProjectsTab({ user }: Props) {
         )
       : "";
 
-  const previewBackTemplateUrl = newTplBackPreviewUrl || "";
+  const openCreateModal = () => {
+    setEditingProject(null);
+    setProjectName("");
+    setDetails("");
+    setIdpHours("6");
+    setLocation("");
+    setDateStart("");
+    setDateEnd("");
+    setTimeStart("08:30");
+    setTimeEnd("16:30");
+    setStatusPublish("1");
+    const defaultOrient: CertOrientation =
+      templates[0]?._orientation === "portrait" ? "portrait" : "landscape";
+    setOrientation(defaultOrient);
+    setLayoutConfig(getDefaultLayout(defaultOrient));
+    if (templates.length > 0) setTemplateId(String(templates[0].id));
+    const activeSig =
+      signatures.find((s) => s._signature_work_now === "1") || signatures[0];
+    if (activeSig) setSignatureId(String(activeSig.id));
+    handleSelectNewTemplateFile(null);
+    handleSelectNewTemplateBackFile(null);
+    setExistingBackImageUrl("");
+    setNewTplName("");
+    setShowCreate(true);
+  };
+
+  const openEditModal = (p: ProjectRow) => {
+    const canEdit = isAdmin || String(p._user_create) === String(user.id);
+    if (!canEdit) {
+      alert("คุณไม่มีสิทธิ์แก้ไขโครงการนี้ (แก้ไขได้เฉพาะผู้สร้างโครงการหรือผู้ดูแลระบบ)");
+      return;
+    }
+    setEditingProject(p);
+    setProjectName(p._project_name || "");
+    setDetails(p._details_project || "");
+    setIdpHours(p._idp_count_hours || "0");
+    setLocation(p._training_location || "");
+    setDateStart(p._date_start_training || "");
+    setDateEnd(p._date_end_training || "");
+    setTimeStart(p._time_start || "08:30");
+    setTimeEnd(p._time_end || "16:30");
+    setStatusPublish(p._status_publish || "1");
+    setTemplateId(p._cert_template ? String(p._cert_template) : String(templates[0]?.id || ""));
+    setSignatureId(p._signature_id ? String(p._signature_id) : String(signatures[0]?.id || ""));
+    const orient: CertOrientation =
+      p._orientation === "portrait" ? "portrait" : "landscape";
+    setOrientation(orient);
+    setLayoutConfig(parseLayoutConfig(p._layout_config, orient));
+    handleSelectNewTemplateFile(null);
+    handleSelectNewTemplateBackFile(null);
+    setExistingBackImageUrl(p._cert_back_image || "");
+    setNewTplName("");
+    setShowCreate(true);
+  };
+
+  const previewBackTemplateUrl = newTplBackPreviewUrl || existingBackImageUrl || "";
 
   const previewSignatureUrl = selectedSignature
     ? resolveAssetUrl(
@@ -270,12 +332,15 @@ export function MyProjectsTab({ user }: Props) {
         finalTemplateId = String(tplInserted.id);
       }
 
-      const { error } = await supabase.from("_project").insert({
+      const finalBackImage = uploadedBackUrl
+        ? uploadedBackUrl
+        : existingBackImageUrl || null;
+
+      const projectPayload = {
         _project_name: projectName.trim(),
         _details_project: details.trim(),
         _idp_count_hours: idpHours,
         _training_location: location.trim(),
-        _user_create: String(user.id),
         _date_start_training: dateStart || null,
         _date_end_training: dateEnd || null,
         _time_start: timeStart,
@@ -285,15 +350,30 @@ export function MyProjectsTab({ user }: Props) {
         _status_publish: statusPublish,
         _orientation: orientation,
         _layout_config: JSON.stringify(layoutConfig),
-        _cert_back_image: uploadedBackUrl,
-      });
+        _cert_back_image: finalBackImage,
+      };
+
+      const { error } = editingProject
+        ? await supabase
+            .from("_project")
+            .update(projectPayload)
+            .eq("id", editingProject.id)
+        : await supabase.from("_project").insert({
+            ...projectPayload,
+            _user_create: String(user.id),
+          });
 
       if (error) {
-        alert("สร้างโครงการไม่สำเร็จ: " + error.message);
+        alert(
+          (editingProject ? "แก้ไขโครงการไม่สำเร็จ: " : "สร้างโครงการไม่สำเร็จ: ") +
+            error.message
+        );
         return;
       }
 
       setShowCreate(false);
+      setEditingProject(null);
+      setExistingBackImageUrl("");
       setProjectName("");
       setDetails("");
       setLocation("");
@@ -334,7 +414,7 @@ export function MyProjectsTab({ user }: Props) {
           </p>
         </div>
         <button
-          onClick={() => setShowCreate(true)}
+          onClick={openCreateModal}
           className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-sm font-semibold transition border-b-2 border-gdms-gold shadow-sm"
         >
           <Plus className="w-4 h-4 text-gdms-goldSoft" /> สร้างโครงการใหม่
@@ -350,11 +430,13 @@ export function MyProjectsTab({ user }: Props) {
                 <th className="px-4 py-3">รูปแบบ</th>
                 <th className="px-4 py-3">วันที่อบรม</th>
                 <th className="px-4 py-3">สถานะ</th>
-                <th className="px-4 py-3 text-right">ผู้เข้าร่วม</th>
+                <th className="px-4 py-3 text-right">จัดการ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gdms-line/60">
-              {projects.map((p) => (
+              {projects.map((p) => {
+                const canEdit = isAdmin || String(p._user_create) === String(user.id);
+                return (
                 <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
                   <td className="px-4 py-3 font-medium text-gdms-ink">{p._project_name}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
@@ -390,7 +472,15 @@ export function MyProjectsTab({ user }: Props) {
                       {p._status_publish === "1" ? "เผยแพร่" : "ไม่เผยแพร่"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                    {canEdit && (
+                      <button
+                        onClick={() => openEditModal(p)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-gdms-navy50 hover:bg-gdms-navy100 text-gdms-navy800 border border-gdms-line rounded-lg text-xs font-semibold transition"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-gdms-gold" /> แก้ไข
+                      </button>
+                    )}
                     <button
                       onClick={() => handleViewParticipants(p)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition"
@@ -399,7 +489,8 @@ export function MyProjectsTab({ user }: Props) {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -413,10 +504,12 @@ export function MyProjectsTab({ user }: Props) {
             <div className="bg-gdms-navy800 text-white px-6 py-4 flex items-center justify-between border-b-2 border-gdms-gold">
               <div>
                 <h3 className="text-lg font-bold tracking-wide">
-                  สร้างโครงการอบรมใหม่ & ออกแบบใบประกาศ
+                  {editingProject
+                    ? "แก้ไขโครงการอบรม & จัดวางใบประกาศ"
+                    : "สร้างโครงการอบรมใหม่ & ออกแบบใบประกาศ"}
                 </h3>
                 <p className="text-xs text-gdms-goldSoft/90">
-                  รองรับกระดาษ A4 แนวนอนและแนวตั้ง พร้อมแสดงตัวอย่างข้อความและลายเซ็นจริงแบบ Real-time
+                  รองรับกระดาษ A4 แนวนอนและแนวตั้ง พร้อมลากจัดตำแหน่งข้อความและลายเซ็นจริงแบบ Real-time
                 </p>
               </div>
               <button
@@ -671,10 +764,13 @@ export function MyProjectsTab({ user }: Props) {
                       <ImageIcon className="w-3.5 h-3.5 text-gdms-navy600" />
                       แนบภาพด้านหลังใบประกาศสำหรับโครงการนี้ (ไม่บังคับ)
                     </label>
-                    {newTplBackFile && (
+                    {(newTplBackFile || existingBackImageUrl) && (
                       <button
                         type="button"
-                        onClick={() => handleSelectNewTemplateBackFile(null)}
+                        onClick={() => {
+                          handleSelectNewTemplateBackFile(null);
+                          setExistingBackImageUrl("");
+                        }}
                         className="text-[11px] text-gdms-danger hover:underline font-medium"
                       >
                         ลบภาพด้านหลัง
@@ -685,8 +781,10 @@ export function MyProjectsTab({ user }: Props) {
                     <Upload className="w-3.5 h-3.5 text-gdms-gold" />
                     <span className="truncate">
                       {newTplBackFile
-                        ? `แนบแล้ว: ${newTplBackFile.name}`
-                        : "เลือกภาพด้านหลัง (JPG/PNG) — หากไม่แนบ ระบบจะสร้างด้านหลังมาตรฐานให้อัตโนมัติ"}
+                        ? `แนบใหม่: ${newTplBackFile.name}`
+                        : existingBackImageUrl
+                          ? "มีภาพด้านหลังเดิมอยู่แล้ว (คลิกเพื่อเปลี่ยนภาพใหม่)"
+                          : "เลือกภาพด้านหลัง (JPG/PNG) — หากไม่แนบ ระบบจะสร้างด้านหลังมาตรฐานให้อัตโนมัติ"}
                     </span>
                     <input
                       type="file"
@@ -714,7 +812,11 @@ export function MyProjectsTab({ user }: Props) {
                     className="px-6 py-2 rounded-lg bg-gdms-navy800 hover:bg-gdms-navy900 text-white font-semibold text-sm disabled:opacity-60 transition border-b-2 border-gdms-gold flex items-center gap-2"
                   >
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {saving ? "กำลังบันทึก..." : "บันทึกโครงการ"}
+                    {saving
+                      ? "กำลังบันทึก..."
+                      : editingProject
+                        ? "บันทึกการแก้ไข"
+                        : "บันทึกโครงการ"}
                   </button>
                 </div>
               </div>
@@ -726,10 +828,11 @@ export function MyProjectsTab({ user }: Props) {
                   templateUrl={previewTemplateUrl}
                   backTemplateUrl={previewBackTemplateUrl}
                   projectName={projectName}
-                  projectDetails={details}
                   trainingLocation={location}
                   dateStart={dateStart}
                   dateEnd={dateEnd}
+                  timeStart={timeStart}
+                  timeEnd={timeEnd}
                   idpHours={idpHours}
                   signatureUrl={previewSignatureUrl}
                   signerName={selectedSignature?._signature_self_sign_name || ""}

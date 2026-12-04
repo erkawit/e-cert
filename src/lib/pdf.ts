@@ -11,10 +11,11 @@ export type CertOrientation = "landscape" | "portrait";
 export interface CertificateRenderData {
   recipientName: string;
   projectName: string;
-  projectDetails?: string;
   trainingLocation: string;
   dateStart: string | null;
   dateEnd: string | null;
+  timeStart?: string | null;
+  timeEnd?: string | null;
   idpHours: string | null;
   templateUrl: string;
   backTemplateUrl?: string | null;
@@ -218,7 +219,6 @@ export async function generateCertificatePdfBytes(
 
   const navyInk = rgb(0.043, 0.165, 0.357); // #0b2a5b
   const darkInk = rgb(0.11, 0.14, 0.2);     // #1d2433
-  const goldLine = rgb(0.722, 0.588, 0.243); // #b8963e
 
   for (const item of items) {
     const isPortrait = item.orientation === "portrait";
@@ -228,11 +228,14 @@ export async function generateCertificatePdfBytes(
     const contentMaxW = isPortrait ? 475 : 700;
 
     // =========================================================================
-    // PAGE 1: FRONT OF CERTIFICATE (Formal Judicial Layout)
+    // PAGE 1: FRONT OF CERTIFICATE
+    // Only renders the 7 required elements:
+    // 1. Recipient name  2. Project title  3. Training dates
+    // 4. Training time duration  5. Training hours  6. Location  7. Signer signature & name/positions
     // =========================================================================
     const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
-    // 1. Background Template
+    // Background Template
     const bgImg = await getImage(item.templateUrl);
     if (bgImg) {
       page.drawImage(bgImg, {
@@ -243,30 +246,18 @@ export async function generateCertificatePdfBytes(
       });
     }
 
-    // Subtle top-right reference code (like official judicial certificates)
     const rawCode = normalizeVerifyCode(item.verifyCode);
-    if (rawCode) {
-      const refText = `เลขอ้างอิง ${formatVerifyCode(rawCode)}`;
-      const refW = fontRegular.widthOfTextAtSize(refText, 11);
-      page.drawText(refText, {
-        x: pageWidth - refW - 22,
-        y: pageHeight - 22,
-        size: 11,
-        font: fontRegular,
-        color: rgb(0.35, 0.4, 0.48),
-      });
-    }
 
     // Resolve layout coordinates (custom dragged positions or default for orientation)
     const orientation: CertOrientation = isPortrait ? "portrait" : "landscape";
     const layout = item.layout || getDefaultLayout(orientation);
 
-    // 2. Recipient Name + Thin Gold Accent Divider
+    // 1. Recipient Name
     const recScale = layout.recipient.scale ?? 1;
     const recCenterX = pageWidth * layout.recipient.x;
     const nameSize = (isPortrait ? 32 : 34) * recScale;
     const nameY = pageHeight * (1 - layout.recipient.y) - nameSize * 0.85;
-    const afterNameY = drawCenteredBlock(
+    drawCenteredBlock(
       page,
       item.recipientName,
       nameY,
@@ -278,61 +269,25 @@ export async function generateCertificatePdfBytes(
       recCenterX
     );
 
-    const divW = (isPortrait ? 320 : 420) * Math.min(1.2, recScale);
-    const divY = afterNameY + nameSize * 0.35;
-    page.drawLine({
-      start: { x: recCenterX - divW / 2, y: divY },
-      end: { x: recCenterX + divW / 2, y: divY },
-      thickness: 1.2,
-      color: goldLine,
-      opacity: 0.75,
-    });
-
-    // 3. Project Block: "ได้ผ่านการอบรม" + Project Name + Details
+    // 2. Project Title (หัวข้อโครงการ)
     const projScale = layout.project.scale ?? 1;
     const projCenterX = pageWidth * layout.project.x;
-    const subSize = (isPortrait ? 20 : 19) * projScale;
-    let projY = pageHeight * (1 - layout.project.y) - subSize * 0.85;
+    const projSize = 22 * projScale;
+    const projY = pageHeight * (1 - layout.project.y) - projSize * 0.85;
 
-    projY = drawCenteredBlock(
-      page,
-      "ได้ผ่านการอบรม",
-      projY,
-      fontRegular,
-      subSize,
-      contentMaxW,
-      darkInk,
-      1.15,
-      projCenterX
-    );
-
-    projY = drawCenteredBlock(
+    drawCenteredBlock(
       page,
       toThaiDigits(item.projectName),
-      projY - 2,
+      projY,
       fontBold,
-      22 * projScale,
+      projSize,
       contentMaxW,
       navyInk,
       1.18,
       projCenterX
     );
 
-    if (item.projectDetails && item.projectDetails.trim()) {
-      drawCenteredBlock(
-        page,
-        toThaiDigits(item.projectDetails.trim()),
-        projY - 2,
-        fontRegular,
-        18 * projScale,
-        contentMaxW,
-        darkInk,
-        1.15,
-        projCenterX
-      );
-    }
-
-    // 4. Date, Hours, Location & Issue Date Block
+    // 3. Date, Duration (เวลาอบรม), Hours (จำนวนชั่วโมง), Location (สถานที่อบรม)
     const dateScale = layout.dateBlock.scale ?? 1;
     const dateCenterX = pageWidth * layout.dateBlock.x;
     const dateFontSize = 19 * dateScale;
@@ -340,13 +295,23 @@ export async function generateCertificatePdfBytes(
 
     const dStart = formatThaiDate(item.dateStart, false);
     const dEnd = item.dateEnd ? formatThaiDate(item.dateEnd, false) : "";
+    const tStart = (item.timeStart || "").trim();
+    const tEnd = (item.timeEnd || "").trim();
+    const timeRange =
+      tStart && tEnd
+        ? `เวลา ${toThaiDigits(tStart)} - ${toThaiDigits(tEnd)} น.`
+        : tStart
+          ? `เวลา ${toThaiDigits(tStart)} น.`
+          : "";
     const idpNum = Number(item.idpHours || 0);
-    const idpText = idpNum > 0 ? `(จำนวน ${toThaiDigits(idpNum)} ชั่วโมง)` : "";
+    const idpText = idpNum > 0 ? `จำนวน ${toThaiDigits(idpNum)} ชั่วโมง` : "";
+
     const dateLine = dStart
       ? dEnd
-        ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}${idpText ? "  " + idpText : ""}`
-        : `ในวันที่ ${dStart}${idpText ? "  " + idpText : ""}`
-      : idpText;
+        ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}`
+        : `วันที่ ${dStart}`
+      : "";
+    const durationAndHours = [timeRange, idpText].filter(Boolean).join("  ");
 
     if (dateLine) {
       dateY = drawCenteredBlock(
@@ -362,13 +327,13 @@ export async function generateCertificatePdfBytes(
       );
     }
 
-    if (item.trainingLocation) {
+    if (durationAndHours) {
       dateY = drawCenteredBlock(
         page,
-        toThaiDigits(item.trainingLocation),
+        durationAndHours,
         dateY - 2,
-        fontRegular,
-        18 * dateScale,
+        fontBold,
+        18.5 * dateScale,
         contentMaxW,
         darkInk,
         1.15,
@@ -376,14 +341,13 @@ export async function generateCertificatePdfBytes(
       );
     }
 
-    const issueDate = formatThaiDate(item.dateStart, true);
-    if (issueDate) {
+    if (item.trainingLocation) {
       drawCenteredBlock(
         page,
-        `ให้ไว้ ณ วันที่ ${issueDate}`,
-        dateY - 4,
-        fontBold,
-        dateFontSize,
+        toThaiDigits(item.trainingLocation),
+        dateY - 2,
+        fontRegular,
+        18 * dateScale,
         contentMaxW,
         darkInk,
         1.15,

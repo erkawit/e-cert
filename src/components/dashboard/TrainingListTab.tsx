@@ -97,12 +97,10 @@ export function TrainingListTab({ user }: Props) {
   const handlePrintMine = async (project: ProjectRow) => {
     const assign = myAssignments.get(project.id);
     if (!assign) return;
-    if (!isAdmin) {
-      const elig = checkPrintEligibility(project);
-      if (!elig.canPrint) {
-        alert(elig.reason);
-        return;
-      }
+    const elig = checkPrintEligibility(project);
+    if (!elig.canPrint) {
+      alert(elig.reason);
+      return;
     }
     setBusyId(project.id);
     try {
@@ -117,6 +115,11 @@ export function TrainingListTab({ user }: Props) {
   };
 
   const handlePrintAllForProject = async (project: ProjectRow) => {
+    const elig = checkPrintEligibility(project);
+    if (!elig.canPrint) {
+      alert(elig.reason);
+      return;
+    }
     setBusyId(project.id);
     try {
       let query = supabase
@@ -217,15 +220,15 @@ export function TrainingListTab({ user }: Props) {
                 const joined = myAssignments.has(p.id);
                 const isBusy = busyId === p.id;
                 const elig = checkPrintEligibility(p);
-                const canUserPrint = isAdmin || elig.canPrint;
+                const canUserPrint = elig.canPrint;
                 return (
                   <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
                     <td className="px-4 py-3 text-gdms-muted">{idx + 1}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-gdms-ink">{p._project_name}</div>
                       <div className="text-xs text-gdms-muted">{p._training_location}</div>
-                      {joined && !canUserPrint && (
-                        <div className="text-[11px] text-amber-700 mt-0.5">{elig.reason}</div>
+                      {!canUserPrint && (
+                        <div className="text-[11px] text-amber-700 font-medium mt-0.5">{elig.reason}</div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
@@ -246,7 +249,7 @@ export function TrainingListTab({ user }: Props) {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
-                          {canUserPrint ? "พิมพ์ใบประกาศ" : "รอเวลาสิ้นสุดอบรม"}
+                          {canUserPrint ? "พิมพ์ใบประกาศ" : "ยังไม่ถึงกำหนดพิมพ์"}
                         </button>
                       ) : (
                         <button
@@ -262,8 +265,9 @@ export function TrainingListTab({ user }: Props) {
                       {isAdmin && (
                         <button
                           onClick={() => handlePrintAllForProject(p)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-gold hover:bg-[#a38232] text-white rounded-lg text-xs font-semibold transition disabled:opacity-60"
+                          disabled={isBusy || !canUserPrint}
+                          title={!canUserPrint ? elig.reason : "พิมพ์ทั้งหมด"}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-gold hover:bg-[#a38232] text-white rounded-lg text-xs font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           พิมพ์ทั้งหมด

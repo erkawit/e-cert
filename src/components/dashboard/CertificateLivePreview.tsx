@@ -29,10 +29,11 @@ export interface CertificateLivePreviewProps {
   templateUrl: string;
   backTemplateUrl?: string;
   projectName: string;
-  projectDetails: string;
   trainingLocation: string;
   dateStart: string;
   dateEnd: string;
+  timeStart: string;
+  timeEnd: string;
   idpHours: string;
   signatureUrl: string;
   signerName: string;
@@ -45,9 +46,9 @@ export interface CertificateLivePreviewProps {
 
 const BLOCK_LABELS: Record<DraggableBlockKey, string> = {
   recipient: "ชื่อผู้ได้รับใบประกาศ",
-  project: "ชื่อโครงการ / รายละเอียด",
-  dateBlock: "วันที่ / ชั่วโมง / สถานที่",
-  signature: "ลายเซ็น / ผู้ลงนาม",
+  project: "หัวข้อโครงการ",
+  dateBlock: "วันที่ / ระยะเวลา / ชั่วโมง / สถานที่",
+  signature: "ลายมือชื่อผู้ลงนาม",
 };
 
 function clamp(v: number, min: number, max: number) {
@@ -76,19 +77,26 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const sampleRecipient = "นายตัวอย่าง นามสมมติ";
   const displayProject =
     props.projectName.trim() || "โครงการเสริมสร้างความรู้การพัฒนางานศาลดิจิทัล";
-  const displayDetails = props.projectDetails.trim();
   const displayLocation = props.trainingLocation.trim();
   const todayIso = new Date().toISOString().slice(0, 10);
   const effectiveDateStart = props.dateStart || todayIso;
 
   const dStart = formatThaiDate(effectiveDateStart, false);
   const dEnd = props.dateEnd ? formatThaiDate(props.dateEnd, false) : "";
+  const tStart = (props.timeStart || "").trim();
+  const tEnd = (props.timeEnd || "").trim();
+  const timeRange =
+    tStart && tEnd
+      ? `เวลา ${toThaiDigits(tStart)} - ${toThaiDigits(tEnd)} น.`
+      : tStart
+        ? `เวลา ${toThaiDigits(tStart)} น.`
+        : "";
   const idpNum = Number(props.idpHours || 6);
-  const idpText = idpNum > 0 ? `(จำนวน ${toThaiDigits(idpNum)} ชั่วโมง)` : "";
+  const idpText = idpNum > 0 ? `จำนวน ${toThaiDigits(idpNum)} ชั่วโมง` : "";
   const dateLine = dEnd
-    ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}${idpText ? "  " + idpText : ""}`
-    : `ในวันที่ ${dStart}${idpText ? "  " + idpText : ""}`;
-  const issueDate = formatThaiDate(effectiveDateStart, true);
+    ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}`
+    : `วันที่ ${dStart}`;
+  const durationAndHours = [timeRange, idpText].filter(Boolean).join("  ");
 
   const displaySignerName = props.signerName
     ? props.signerName.startsWith("(")
@@ -183,10 +191,11 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
         {
           recipientName: sampleRecipient,
           projectName: displayProject,
-          projectDetails: displayDetails,
           trainingLocation: displayLocation,
           dateStart: effectiveDateStart,
           dateEnd: props.dateEnd || null,
+          timeStart: props.timeStart || "",
+          timeEnd: props.timeEnd || "",
           idpHours: props.idpHours || "6",
           templateUrl: props.templateUrl,
           backTemplateUrl: props.backTemplateUrl || null,
@@ -305,12 +314,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-gdms-gold pointer-events-none z-40" />
               )}
 
-              {/* Subtle Top-Right Reference Code */}
-              <div className="absolute top-[2.5%] right-[3%] text-[8px] text-slate-500 font-sans pointer-events-none">
-                เลขอ้างอิง 2569-0001-00001-999
-              </div>
-
-              {/* 1. Draggable Recipient Name + Gold Divider */}
+              {/* 1. Draggable Recipient Name */}
               <div
                 style={{
                   left: `${layout.recipient.x * 100}%`,
@@ -333,11 +337,10 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                   >
                     {sampleRecipient}
                   </div>
-                  <div className="w-[65%] h-[1.5px] bg-gdms-gold/75 mt-1" />
                 </div>
               </div>
 
-              {/* 2. Draggable Project Name & Details */}
+              {/* 2. Draggable Project Title (หัวข้อโครงการ) */}
               <div
                 style={{
                   left: `${layout.project.x * 100}%`,
@@ -349,35 +352,21 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
                 className={blockClass("project")}
-                title="ลากเพื่อขยับตำแหน่งชื่อโครงการ"
+                title="ลากเพื่อขยับตำแหน่งหัวข้อโครงการ"
               >
                 <div className="flex flex-col items-center text-center leading-tight">
-                  <div
-                    style={{ fontSize: `${11 * (layout.project.scale ?? 1)}px` }}
-                    className="text-gdms-ink"
-                  >
-                    ได้ผ่านการอบรม
-                  </div>
                   <div
                     style={{
                       fontSize: `${(isPortrait ? 13 : 14) * (layout.project.scale ?? 1)}px`,
                     }}
-                    className="font-bold text-gdms-navy800 mt-0.5 line-clamp-2"
+                    className="font-bold text-gdms-navy800 line-clamp-2"
                   >
                     {toThaiDigits(displayProject)}
                   </div>
-                  {displayDetails && (
-                    <div
-                      style={{ fontSize: `${10.5 * (layout.project.scale ?? 1)}px` }}
-                      className="text-gdms-ink mt-0.5 line-clamp-2"
-                    >
-                      {toThaiDigits(displayDetails)}
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* 3. Draggable Date / Hours / Location / Issue Date */}
+              {/* 3. Draggable Date / Duration / Hours / Location */}
               <div
                 style={{
                   left: `${layout.dateBlock.x * 100}%`,
@@ -389,7 +378,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
                 className={blockClass("dateBlock")}
-                title="ลากเพื่อขยับตำแหน่งวันที่และสถานที่"
+                title="ลากเพื่อขยับตำแหน่งวันที่ ระยะเวลา จำนวนชั่วโมง และสถานที่"
               >
                 <div className="flex flex-col items-center text-center leading-tight">
                   <div
@@ -398,6 +387,14 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                   >
                     {dateLine}
                   </div>
+                  {durationAndHours && (
+                    <div
+                      style={{ fontSize: `${10.8 * (layout.dateBlock.scale ?? 1)}px` }}
+                      className="font-bold text-gdms-ink mt-0.5"
+                    >
+                      {durationAndHours}
+                    </div>
+                  )}
                   {displayLocation && (
                     <div
                       style={{ fontSize: `${10.5 * (layout.dateBlock.scale ?? 1)}px` }}
@@ -406,12 +403,6 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                       {toThaiDigits(displayLocation)}
                     </div>
                   )}
-                  <div
-                    style={{ fontSize: `${11 * (layout.dateBlock.scale ?? 1)}px` }}
-                    className="font-bold text-gdms-ink mt-0.5"
-                  >
-                    ให้ไว้ ณ วันที่ {issueDate}
-                  </div>
                 </div>
               </div>
 

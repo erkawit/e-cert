@@ -49,10 +49,11 @@ export async function buildCertificateDataForAssignment(
   return {
     recipientName,
     projectName: project._project_name,
-    projectDetails: project._details_project || "",
     trainingLocation: project._training_location || "",
     dateStart: project._date_start_training,
     dateEnd: project._date_end_training,
+    timeStart: project._time_start || "",
+    timeEnd: project._time_end || "",
     idpHours: project._idp_count_hours,
     templateUrl: tpl
       ? resolveAssetUrl(tpl._cert_template_path_file, tpl._cert_template_real_name)

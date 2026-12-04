@@ -8,10 +8,33 @@ export interface PrintEligibilityResult {
   reason: string;
 }
 
+function parseDateParts(raw: string): { year: number; month: number; day: number } | null {
+  const s = raw.trim();
+  if (!s) return null;
+
+  // YYYY-MM-DD (ISO or BE)
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) {
+    let year = parseInt(m[1], 10);
+    if (year > 2400) year -= 543;
+    return { year, month: parseInt(m[2], 10), day: parseInt(m[3], 10) };
+  }
+
+  // DD/MM/YYYY (Thai BE or CE)
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    let year = parseInt(m[3], 10);
+    if (year > 2400) year -= 543;
+    return { year, month: parseInt(m[2], 10), day: parseInt(m[1], 10) };
+  }
+
+  return null;
+}
+
 /**
  * Checks whether a certificate for the given project can be printed now.
- * Rule: Printable only AFTER the scheduled training end date & time
- * (uses _date_end_training if present, otherwise _date_start_training, combined with _time_end).
+ * Rule: Printable ONLY from the training date onward AND after the scheduled training end time
+ * (_date_end_training or _date_start_training, combined with _time_end in Asia/Bangkok +07:00).
  */
 export function checkPrintEligibility(
   project: Pick<ProjectRow, "_date_start_training" | "_date_end_training" | "_time_end">,
@@ -22,16 +45,10 @@ export function checkPrintEligibility(
     return { canPrint: true, unlockDateText: "", unlockTimeText: "", reason: "" };
   }
 
-  // Parse YYYY-MM-DD (handling both CE and BE years)
-  const dateMatch = rawDate.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (!dateMatch) {
+  const parts = parseDateParts(rawDate);
+  if (!parts) {
     return { canPrint: true, unlockDateText: "", unlockTimeText: "", reason: "" };
   }
-
-  let year = parseInt(dateMatch[1], 10);
-  if (year > 2400) year -= 543;
-  const month = parseInt(dateMatch[2], 10);
-  const day = parseInt(dateMatch[3], 10);
 
   // Parse _time_end (supports HH:mm, HH:mm:ss, HH.mm)
   const rawTime = (project._time_end || "").trim();
@@ -48,10 +65,9 @@ export function checkPrintEligibility(
     }
   }
 
-  // Construct unlock timestamp in Thailand timezone (+07:00)
-  const yyyy = String(year).padStart(4, "0");
-  const mm = String(month).padStart(2, "0");
-  const dd = String(day).padStart(2, "0");
+  const yyyy = String(parts.year).padStart(4, "0");
+  const mm = String(parts.month).padStart(2, "0");
+  const dd = String(parts.day).padStart(2, "0");
   const hh = String(hour).padStart(2, "0");
   const mi = String(minute).padStart(2, "0");
 
@@ -60,7 +76,7 @@ export function checkPrintEligibility(
     return { canPrint: true, unlockDateText: "", unlockTimeText: "", reason: "" };
   }
 
-  const unlockDateText = formatThaiDate(rawDate, false);
+  const unlockDateText = formatThaiDate(`${yyyy}-${mm}-${dd}`, false);
   const unlockTimeText = hasEndTime ? `${hh}:${mi} น.` : "";
 
   if (now.getTime() >= unlockAt.getTime()) {
@@ -73,8 +89,8 @@ export function checkPrintEligibility(
   }
 
   const reason = hasEndTime
-    ? `พิมพ์ได้หลังเวลาสิ้นสุดการอบรม (${unlockDateText} เวลา ${unlockTimeText} เป็นต้นไป)`
-    : `พิมพ์ได้ตั้งแต่วันที่ ${unlockDateText} เป็นต้นไป`;
+    ? `ยังไม่ถึงกำหนดพิมพ์ (พิมพ์ได้วันที่ ${unlockDateText} หลังเวลา ${unlockTimeText} เป็นต้นไป)`
+    : `ยังไม่ถึงวันอบรม (พิมพ์ได้ตั้งแต่วันที่ ${unlockDateText} เป็นต้นไป)`;
 
   return {
     canPrint: false,
