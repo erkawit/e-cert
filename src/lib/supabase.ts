@@ -1,13 +1,210 @@
-import { createClient } from "@supabase/supabase-js";
+// Neon (Lakebase Postgres) client adapter via Next.js API routes (/api/db & /api/upload)
+// Preserves the existing query-builder interface so all components work seamlessly.
 
-const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL ||
-  "https://vvzbsfvigsllnoktknve.supabase.co";
-const supabaseAnonKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  "sb_publishable_xlKVojG1MyalCDSV5kU_qA_BLQdzTTX";
+export interface DbError {
+  message: string;
+}
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export interface DbResponse<T = any> {
+  data: T;
+  error: DbError | null;
+}
+
+interface FilterClause {
+  type: "eq" | "neq" | "in" | "ilike" | "or";
+  column?: string;
+  value?: unknown;
+  expr?: string;
+}
+
+interface OrderClause {
+  column: string;
+  ascending?: boolean;
+}
+
+class NeonQueryBuilder<T = any[]> implements PromiseLike<DbResponse<T>> {
+  private table: string;
+  private action: "select" | "insert" | "update" | "delete" = "select";
+  private columns: string = "*";
+  private payload?: Record<string, unknown> | Record<string, unknown>[];
+  private filters: FilterClause[] = [];
+  private orderList: OrderClause[] = [];
+  private limitCount?: number;
+  private returningFlag = false;
+  private singleFlag = false;
+  private maybeSingleFlag = false;
+
+  constructor(table: string) {
+    this.table = table;
+  }
+
+  select(columns: string = "*") {
+    if (this.action === "insert" || this.action === "update" || this.action === "delete") {
+      this.returningFlag = true;
+    } else {
+      this.action = "select";
+      this.columns = columns;
+    }
+    return this;
+  }
+
+  insert(payload: Record<string, unknown> | Record<string, unknown>[]) {
+    this.action = "insert";
+    this.payload = payload;
+    return this;
+  }
+
+  update(payload: Record<string, unknown>) {
+    this.action = "update";
+    this.payload = payload;
+    return this;
+  }
+
+  delete() {
+    this.action = "delete";
+    return this;
+  }
+
+  eq(column: string, value: unknown) {
+    this.filters.push({ type: "eq", column, value });
+    return this;
+  }
+
+  neq(column: string, value: unknown) {
+    this.filters.push({ type: "neq", column, value });
+    return this;
+  }
+
+  in(column: string, values: unknown[]) {
+    this.filters.push({ type: "in", column, value: values });
+    return this;
+  }
+
+  ilike(column: string, pattern: string) {
+    this.filters.push({ type: "ilike", column, value: pattern });
+    return this;
+  }
+
+  or(expr: string) {
+    this.filters.push({ type: "or", expr });
+    return this;
+  }
+
+  order(column: string, options?: { ascending?: boolean }) {
+    this.orderList.push({
+      column,
+      ascending: options?.ascending ?? true,
+    });
+    return this;
+  }
+
+  limit(count: number) {
+    this.limitCount = count;
+    return this;
+  }
+
+  single(): NeonQueryBuilder<any> {
+    this.singleFlag = true;
+    return this as unknown as NeonQueryBuilder<any>;
+  }
+
+  maybeSingle(): NeonQueryBuilder<any> {
+    this.maybeSingleFlag = true;
+    return this as unknown as NeonQueryBuilder<any>;
+  }
+
+  private async execute(): Promise<DbResponse<T>> {
+    try {
+      const res = await fetch("/api/db", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          table: this.table,
+          action: this.action,
+          columns: this.columns,
+          payload: this.payload,
+          filters: this.filters,
+          order: this.orderList,
+          limit: this.limitCount,
+          returning: this.returningFlag,
+          single: this.singleFlag,
+          maybeSingle: this.maybeSingleFlag,
+        }),
+      });
+      const json = (await res.json()) as DbResponse<T>;
+      return json;
+    } catch (err) {
+      return {
+        data: null as T,
+        error: {
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  }
+
+  then<TResult1 = DbResponse<T>, TResult2 = never>(
+    onfulfilled?: ((value: DbResponse<T>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+  ): Promise<TResult1 | TResult2> {
+    return this.execute().then(onfulfilled, onrejected);
+  }
+}
+
+const uploadedPublicUrlCache = new Map<string, string>();
+
+export const supabase = {
+  from<T = any[]>(table: string) {
+    return new NeonQueryBuilder<T>(table);
+  },
+  storage: {
+    from(bucket: string) {
+      return {
+        async upload(
+          fileName: string,
+          file: File,
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          _options?: { upsert?: boolean }
+        ): Promise<DbResponse<{ path: string; publicUrl: string } | null>> {
+          try {
+            const formData = new FormData();
+            formData.append("bucket", bucket);
+            formData.append("fileName", fileName);
+            formData.append("file", file);
+            const res = await fetch("/api/upload", {
+              method: "POST",
+              body: formData,
+            });
+            const json = (await res.json()) as DbResponse<{
+              path: string;
+              publicUrl: string;
+            } | null>;
+            if (json.data?.publicUrl) {
+              uploadedPublicUrlCache.set(`${bucket}/${fileName}`, json.data.publicUrl);
+            }
+            return json;
+          } catch (err) {
+            return {
+              data: null,
+              error: {
+                message: err instanceof Error ? err.message : String(err),
+              },
+            };
+          }
+        },
+        getPublicUrl(fileName: string) {
+          const cached = uploadedPublicUrlCache.get(`${bucket}/${fileName}`);
+          const safeName = fileName.replace(/^\/+/, "");
+          return {
+            data: {
+              publicUrl: cached || `/api/storage/${bucket}/${safeName}`,
+            },
+          };
+        },
+      };
+    },
+  },
+};
 
 export interface UserRow {
   id: number;
@@ -76,6 +273,7 @@ export interface UserAssignProjectRow {
   _lposition: string | null;
   _part: string | null;
   _datetime_assign: string;
+  _verify_code?: string | null;
 }
 
 export interface LookupRow {
@@ -90,11 +288,18 @@ export interface LookupRow {
 
 /**
  * Resolves asset path from legacy DB values (e.g. "../../cert/" or "cert/")
- * or full Supabase Storage URLs into a fetchable browser URL.
+ * or uploaded paths (e.g. "/cert/cert-123.jpg") into a fetchable browser URL.
  */
-export function resolveAssetUrl(pathFile: string | null | undefined, fileName: string | null | undefined): string {
+export function resolveAssetUrl(
+  pathFile: string | null | undefined,
+  fileName: string | null | undefined
+): string {
   if (!fileName) return "";
-  if (fileName.startsWith("http://") || fileName.startsWith("https://")) {
+  if (
+    fileName.startsWith("http://") ||
+    fileName.startsWith("https://") ||
+    fileName.startsWith("/")
+  ) {
     return fileName;
   }
   const cleanPath = (pathFile || "").replace(/^(\.\.\/)+/, "").replace(/^\/+/, "");

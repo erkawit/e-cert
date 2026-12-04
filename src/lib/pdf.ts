@@ -1,6 +1,9 @@
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import QRCode from "qrcode";
+import JsBarcode from "jsbarcode";
 import { formatThaiDate, toThaiDigits } from "./thai";
+import { formatVerifyCode, normalizeVerifyCode } from "./verifyCode";
 
 export interface CertificateRenderData {
   recipientName: string;
@@ -15,6 +18,7 @@ export interface CertificateRenderData {
   signerPosition1: string;
   signerPosition2?: string | null;
   signerPosition3?: string | null;
+  verifyCode?: string | null;
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array | null> {
@@ -24,6 +28,53 @@ async function fetchBytes(url: string): Promise<Uint8Array | null> {
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     return new Uint8Array(buf);
+  } catch {
+    return null;
+  }
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.split(",")[1] || "";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function generateQrPngBytes(url: string): Promise<Uint8Array | null> {
+  try {
+    const dataUrl = await QRCode.toDataURL(url, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: {
+        dark: "#0f172a",
+        light: "#ffffff",
+      },
+    });
+    return dataUrlToBytes(dataUrl);
+  } catch {
+    return null;
+  }
+}
+
+function generateBarcodePngBytes(code: string): Uint8Array | null {
+  if (typeof document === "undefined" || !code) return null;
+  try {
+    const canvas = document.createElement("canvas");
+    JsBarcode(canvas, code, {
+      format: "CODE128",
+      width: 2.2,
+      height: 64,
+      displayValue: false,
+      margin: 6,
+      background: "#ffffff",
+      lineColor: "#0f172a",
+    });
+    const dataUrl = canvas.toDataURL("image/png");
+    return dataUrlToBytes(dataUrl);
   } catch {
     return null;
   }
@@ -46,6 +97,26 @@ async function embedImageSafe(pdfDoc: PDFDocument, url: string) {
   }
 }
 
+/**
+ * Fits an image proportionally inside a bounding box (maxWidth x maxHeight)
+ * without any stretching or aspect-ratio distortion.
+ */
+function fitAspectRatio(
+  origWidth: number,
+  origHeight: number,
+  maxWidth: number,
+  maxHeight: number
+) {
+  if (!origWidth || !origHeight) {
+    return { width: maxWidth, height: maxHeight };
+  }
+  const scale = Math.min(maxWidth / origWidth, maxHeight / origHeight);
+  return {
+    width: origWidth * scale,
+    height: origHeight * scale,
+  };
+}
+
 function drawCenteredText(
   page: ReturnType<PDFDocument["addPage"]>,
   text: string,
@@ -56,7 +127,6 @@ function drawCenteredText(
 ) {
   if (!text) return;
   const { width } = page.getSize();
-  // Wrap if wider than maxWidth
   const words = text.split(" ");
   const lines: string[] = [];
   let current = "";
@@ -113,11 +183,21 @@ export async function generateCertificatePdfBytes(
     return img;
   };
 
+  // Preload official logo for back-page verification header
+  const logoImg = await getImage("/logo.jpg");
+
   // A4 Landscape: 841.89 x 595.28 pt
   const pageWidth = 841.89;
   const pageHeight = 595.28;
+  const siteOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "";
 
   for (const item of items) {
+    // =========================================================================
+    // PAGE 1: FRONT OF CERTIFICATE
+    // =========================================================================
     const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
     // 1. Background Template
@@ -165,18 +245,18 @@ export async function generateCertificatePdfBytes(
       drawCenteredText(page, `ให้ไว้ ณ วันที่ ${issueDate}`, 220, fontBold, 20, 740);
     }
 
-    // 7. Signature Image
+    // 7. Signature Image (aspect-ratio preserved, centered inside signature box)
     const sigImg = await getImage(item.signatureUrl);
     if (sigImg) {
-      const sigW = 110;
-      const sigH = (sigImg.height / sigImg.width) * sigW;
-      const clampedH = Math.min(sigH, 55);
-      const clampedW = (sigImg.width / sigImg.height) * clampedH;
+      const boxMaxW = 165;
+      const boxMaxH = 58;
+      const boxBottomY = 142;
+      const fitted = fitAspectRatio(sigImg.width, sigImg.height, boxMaxW, boxMaxH);
       page.drawImage(sigImg, {
-        x: (pageWidth - clampedW) / 2,
-        y: 145,
-        width: clampedW,
-        height: clampedH,
+        x: (pageWidth - fitted.width) / 2,
+        y: boxBottomY + (boxMaxH - fitted.height) / 2,
+        width: fitted.width,
+        height: fitted.height,
       });
     }
 
@@ -188,6 +268,136 @@ export async function generateCertificatePdfBytes(
     }
     if (item.signerPosition3) {
       drawCenteredText(page, item.signerPosition3, 62, fontBold, 19, 700);
+    }
+
+    // =========================================================================
+    // PAGE 2: BACK OF CERTIFICATE (Verification QR Code & Barcode at Bottom-Left)
+    // =========================================================================
+    const rawCode = normalizeVerifyCode(item.verifyCode);
+    if (rawCode) {
+      const backPage = pdfDoc.addPage([pageWidth, pageHeight]);
+      const formattedCode = formatVerifyCode(rawCode);
+      const verifyUrl = siteOrigin
+        ? `${siteOrigin}/verify?code=${rawCode}`
+        : `/verify?code=${rawCode}`;
+
+      // Subtle official double border frame on back page
+      backPage.drawRectangle({
+        x: 20,
+        y: 20,
+        width: pageWidth - 40,
+        height: pageHeight - 40,
+        borderColor: rgb(0.84, 0.87, 0.91),
+        borderWidth: 1,
+      });
+
+      // Subtle centered agency logo & official document title on upper-middle back page
+      if (logoImg) {
+        const logoFit = fitAspectRatio(logoImg.width, logoImg.height, 96, 96);
+        backPage.drawImage(logoImg, {
+          x: (pageWidth - logoFit.width) / 2,
+          y: pageHeight - 175,
+          width: logoFit.width,
+          height: logoFit.height,
+          opacity: 0.9,
+        });
+      }
+
+      drawCenteredText(
+        backPage,
+        "เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)",
+        pageHeight - 205,
+        fontBold,
+        18,
+        680
+      );
+      drawCenteredText(
+        backPage,
+        `ผู้ได้รับหนังสือรับรอง: ${item.recipientName}`,
+        pageHeight - 232,
+        fontRegular,
+        16,
+        680
+      );
+      drawCenteredText(
+        backPage,
+        `โครงการ: ${toThaiDigits(item.projectName)}`,
+        pageHeight - 256,
+        fontRegular,
+        15,
+        680
+      );
+
+      // Verification Box at BOTTOM-LEFT CORNER of back page
+      const boxX = 36;
+      const boxY = 34;
+      const boxW = 365;
+      const boxH = 116;
+
+      backPage.drawRectangle({
+        x: boxX,
+        y: boxY,
+        width: boxW,
+        height: boxH,
+        color: rgb(0.99, 0.99, 1),
+        borderColor: rgb(0.15, 0.25, 0.42),
+        borderWidth: 1.2,
+      });
+
+      // QR Code on left inside bottom-left box
+      const qrSize = 88;
+      const qrX = boxX + 12;
+      const qrY = boxY + (boxH - qrSize) / 2;
+      const qrBytes = await generateQrPngBytes(verifyUrl);
+      if (qrBytes) {
+        const qrImg = await pdfDoc.embedPng(qrBytes);
+        backPage.drawImage(qrImg, {
+          x: qrX,
+          y: qrY,
+          width: qrSize,
+          height: qrSize,
+        });
+      }
+
+      // Right side inside bottom-left box: Title + Barcode + Numeric Code + Instruction
+      const rightX = qrX + qrSize + 12;
+      const rightMaxW = boxW - (qrSize + 36);
+
+      backPage.drawText("ตรวจสอบความถูกต้องของหนังสือรับรอง", {
+        x: rightX,
+        y: boxY + boxH - 22,
+        size: 13,
+        font: fontBold,
+        color: rgb(0.06, 0.14, 0.28),
+      });
+
+      const barcodeBytes = generateBarcodePngBytes(rawCode);
+      if (barcodeBytes) {
+        const bcImg = await pdfDoc.embedPng(barcodeBytes);
+        const bcFit = fitAspectRatio(bcImg.width, bcImg.height, rightMaxW, 42);
+        backPage.drawImage(bcImg, {
+          x: rightX,
+          y: boxY + 42,
+          width: bcFit.width,
+          height: bcFit.height,
+        });
+      }
+
+      backPage.drawText(`รหัสตรวจสอบ: ${formattedCode}`, {
+        x: rightX,
+        y: boxY + 24,
+        size: 13.5,
+        font: fontBold,
+        color: rgb(0.08, 0.08, 0.08),
+      });
+
+      backPage.drawText("สแกน QR Code หรือกรอกรหัสบาร์โค้ดที่เมนู ตรวจสอบใบประกาศ", {
+        x: rightX,
+        y: boxY + 10,
+        size: 10.5,
+        font: fontRegular,
+        color: rgb(0.35, 0.4, 0.48),
+      });
     }
   }
 
@@ -204,4 +414,14 @@ export function openPdfInNewTab(bytes: Uint8Array, filename = "certificate.pdf")
     a.download = filename;
     a.click();
   }
+}
+
+export function downloadPdfFile(bytes: Uint8Array, filename = "certificate.pdf") {
+  const blob = new Blob([bytes as unknown as BlobPart], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

@@ -3,7 +3,12 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "โปรแกรมจัดทำหนังสือรับรองการอบรม e-Certificate",
-  description: "ระบบจัดทำและพิมพ์หนังสือรับรองการอบรมออนไลน์ (e-Certificate)",
+  description: "ระบบจัดทำ พิมพ์ และตรวจสอบหนังสือรับรองการอบรมออนไลน์ (e-Certificate)",
+  icons: {
+    icon: "/logo.jpg",
+    shortcut: "/logo.jpg",
+    apple: "/logo.jpg",
+  },
 };
 
 export default function RootLayout({

@@ -57,5 +57,6 @@ export async function buildCertificateDataForAssignment(
     signerPosition1: sig?._signature_self_sign_position || "",
     signerPosition2: sig?._signature_self_sign_position_2 || null,
     signerPosition3: sig?._signature_self_sign_position_3 || null,
+    verifyCode: assignment._verify_code || null,
   };
 }

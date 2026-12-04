@@ -1,8 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn, Award, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  LogIn,
+  Award,
+  ChevronLeft,
+  ChevronRight,
+  FileDown,
+  ShieldCheck,
+  UserPlus,
+} from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase, resolveAssetUrl, CertTemplateRow } from "@/lib/supabase";
 
@@ -82,12 +91,41 @@ export default function LoginPage() {
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-10">
         <div className="text-center mb-8">
+          <img
+            src="/logo.jpg"
+            alt="โลโก้ระบบ e-Certificate"
+            className="w-24 h-24 mx-auto mb-3 rounded-full object-contain bg-white p-1 shadow-md border border-slate-200"
+          />
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
             โปรแกรมจัดทำหนังสือรับรองการอบรม e-Certificate
           </h1>
           <p className="text-slate-500 mt-1 text-sm">
-            ระบบบริหารจัดการโครงการอบรมและออกใบประกาศนียบัตรอิเล็กทรอนิกส์
+            ระบบบริหารจัดการโครงการอบรม ออกใบประกาศนียบัตรอิเล็กทรอนิกส์ และตรวจสอบความถูกต้องด้วย QR Code / Barcode
           </p>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/print-certificate"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition"
+            >
+              <FileDown className="w-4 h-4" />
+              ค้นหาและพิมพ์ใบประกาศ
+            </Link>
+            <Link
+              href="/verify"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-sm shadow-sm transition"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              ตรวจสอบความถูกต้องใบประกาศ
+            </Link>
+            <Link
+              href="/request-assign"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-sm shadow-sm transition"
+            >
+              <UserPlus className="w-4 h-4 text-sky-600" />
+              ลงทะเบียนเข้าร่วมอบรม
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
