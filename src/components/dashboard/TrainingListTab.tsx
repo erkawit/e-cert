@@ -14,6 +14,7 @@ import {
 import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
+import { checkPrintEligibility } from "@/lib/printEligibility";
 
 interface Props {
   user: UserRow;
@@ -96,6 +97,13 @@ export function TrainingListTab({ user }: Props) {
   const handlePrintMine = async (project: ProjectRow) => {
     const assign = myAssignments.get(project.id);
     if (!assign) return;
+    if (!isAdmin) {
+      const elig = checkPrintEligibility(project);
+      if (!elig.canPrint) {
+        alert(elig.reason);
+        return;
+      }
+    }
     setBusyId(project.id);
     try {
       const certData = await buildCertificateDataForAssignment(assign, project);
@@ -208,26 +216,37 @@ export function TrainingListTab({ user }: Props) {
               {projects.map((p, idx) => {
                 const joined = myAssignments.has(p.id);
                 const isBusy = busyId === p.id;
+                const elig = checkPrintEligibility(p);
+                const canUserPrint = isAdmin || elig.canPrint;
                 return (
                   <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
                     <td className="px-4 py-3 text-gdms-muted">{idx + 1}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-gdms-ink">{p._project_name}</div>
                       <div className="text-xs text-gdms-muted">{p._training_location}</div>
+                      {joined && !canUserPrint && (
+                        <div className="text-[11px] text-amber-700 mt-0.5">{elig.reason}</div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
-                      {formatThaiDate(p._date_start_training)}
+                      <div>{formatThaiDate(p._date_start_training)}</div>
+                      {p._time_end && (
+                        <div className="text-[11px] text-gdms-muted/80">
+                          สิ้นสุด {p._time_end} น.
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-gdms-muted">{p._idp_count_hours || "0"} ชม.</td>
                     <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                       {joined ? (
                         <button
                           onClick={() => handlePrintMine(p)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-60"
+                          disabled={isBusy || !canUserPrint}
+                          title={!canUserPrint ? elig.reason : "พิมพ์ใบประกาศ"}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
-                          พิมพ์ใบประกาศ
+                          {canUserPrint ? "พิมพ์ใบประกาศ" : "รอเวลาสิ้นสุดอบรม"}
                         </button>
                       ) : (
                         <button

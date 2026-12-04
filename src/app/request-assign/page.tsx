@@ -7,6 +7,7 @@ import { supabase, ProjectRow, LookupRow, UserAssignProjectRow } from "@/lib/sup
 import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
+import { checkPrintEligibility } from "@/lib/printEligibility";
 
 export default function RequestAssignPage() {
   const [query, setQuery] = useState("");
@@ -100,6 +101,11 @@ export default function RequestAssignPage() {
 
   const handlePrintNow = async () => {
     if (!createdAssignment || !selectedProject) return;
+    const elig = checkPrintEligibility(selectedProject);
+    if (!elig.canPrint) {
+      alert(elig.reason);
+      return;
+    }
     const certData = await buildCertificateDataForAssignment(
       createdAssignment,
       selectedProject
@@ -201,24 +207,39 @@ export default function RequestAssignPage() {
             <p className="text-xs text-slate-500 mb-4">{selectedProject._project_name}</p>
 
             {createdAssignment ? (
-              <div className="space-y-4 text-center py-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
-                <p className="font-semibold text-slate-800">ลงทะเบียนเข้าร่วมอบรมเรียบร้อยแล้ว</p>
-                <div className="flex justify-center gap-3">
-                  <button
-                    onClick={handlePrintNow}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold"
-                  >
-                    <FileDown className="w-4 h-4" /> พิมพ์ใบประกาศ PDF
-                  </button>
-                  <button
-                    onClick={() => setSelectedProject(null)}
-                    className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-sm font-medium"
-                  >
-                    ปิด
-                  </button>
-                </div>
-              </div>
+              (() => {
+                const elig = checkPrintEligibility(selectedProject);
+                return (
+                  <div className="space-y-4 text-center py-4">
+                    <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+                    <p className="font-semibold text-gdms-navy800">
+                      ลงทะเบียนเข้าร่วมอบรมเรียบร้อยแล้ว
+                    </p>
+                    {!elig.canPrint && (
+                      <div className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        {elig.reason}
+                      </div>
+                    )}
+                    <div className="flex justify-center gap-3">
+                      <button
+                        onClick={handlePrintNow}
+                        disabled={!elig.canPrint}
+                        title={!elig.canPrint ? elig.reason : "พิมพ์ใบประกาศ PDF"}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <FileDown className="w-4 h-4" />
+                        {elig.canPrint ? "พิมพ์ใบประกาศ PDF" : "รอเวลาสิ้นสุดการอบรม"}
+                      </button>
+                      <button
+                        onClick={() => setSelectedProject(null)}
+                        className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-sm font-medium"
+                      >
+                        ปิด
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()
             ) : (
               <form onSubmit={handleSubmitJoin} className="space-y-3 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -25,6 +25,7 @@ import {
 } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { formatVerifyCode, normalizeVerifyCode } from "@/lib/verifyCode";
+import { checkPrintEligibility } from "@/lib/printEligibility";
 
 interface SearchResultItem {
   assignment: UserAssignProjectRow;
@@ -122,6 +123,11 @@ export default function PrintCertificatePage() {
   };
 
   const handlePrint = async (item: SearchResultItem, mode: "open" | "download") => {
+    const elig = checkPrintEligibility(item.project);
+    if (!elig.canPrint) {
+      alert(elig.reason);
+      return;
+    }
     setPrintingId(item.assignment.id);
     try {
       const certData = await buildCertificateDataForAssignment(
@@ -146,15 +152,19 @@ export default function PrintCertificatePage() {
   };
 
   const handleBatchPrint = async () => {
-    if (results.length === 0) return;
-    if (results.length > 30) {
+    const printable = results.filter((r) => checkPrintEligibility(r.project).canPrint);
+    if (printable.length === 0) {
+      alert("ยังไม่มีใบประกาศที่ถึงกำหนดเวลาพิมพ์ (พิมพ์ได้หลังเวลาสิ้นสุดการอบรมเป็นต้นไป)");
+      return;
+    }
+    if (printable.length > 30) {
       alert("กรุณากรองรายการให้ไม่เกิน 30 ใบต่อครั้งก่อนพิมพ์รวม");
       return;
     }
     setBatchPrinting(true);
     try {
       const certs = await Promise.all(
-        results.map((item) =>
+        printable.map((item) =>
           buildCertificateDataForAssignment(item.assignment, item.project)
         )
       );
@@ -293,6 +303,7 @@ export default function PrintCertificatePage() {
                 {results.map(({ assignment, project }) => {
                   const formattedCode = formatVerifyCode(assignment._verify_code);
                   const isBusy = printingId === assignment.id;
+                  const elig = checkPrintEligibility(project);
                   return (
                     <div
                       key={assignment.id}
@@ -322,6 +333,7 @@ export default function PrintCertificatePage() {
                             {project._date_end_training
                               ? ` - ${formatThaiDate(project._date_end_training)}`
                               : ""}
+                            {project._time_end ? ` (สิ้นสุด ${project._time_end} น.)` : ""}
                           </span>
                           {Number(project._idp_count_hours || 0) > 0 && (
                             <span className="inline-flex items-center gap-1">
@@ -348,13 +360,21 @@ export default function PrintCertificatePage() {
                             </span>
                           )}
                         </div>
+
+                        {!elig.canPrint && (
+                          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg mt-1">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            {elig.reason}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => handlePrint({ assignment, project }, "open")}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition disabled:opacity-60"
+                          disabled={isBusy || !elig.canPrint}
+                          title={!elig.canPrint ? elig.reason : "เปิดและพิมพ์ใบประกาศ PDF"}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           {isBusy ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -365,9 +385,9 @@ export default function PrintCertificatePage() {
                         </button>
                         <button
                           onClick={() => handlePrint({ assignment, project }, "download")}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold transition disabled:opacity-60"
-                          title="ดาวน์โหลดไฟล์ PDF"
+                          disabled={isBusy || !elig.canPrint}
+                          title={!elig.canPrint ? elig.reason : "ดาวน์โหลดไฟล์ PDF"}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           <FileDown className="w-4 h-4" />
                           ดาวน์โหลด
