@@ -18,6 +18,7 @@ const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
     "_datetime_create",
     "_use",
     "_orientation",
+    "_cert_template_back_file",
   ]),
   _front_name: new Set(["id", "_front_name", "_datetime_create", "_use"]),
   _lposition: new Set(["id", "_lposition", "_datetime_create", "_use"]),

@@ -249,6 +249,7 @@ export interface CertTemplateRow {
   _datetime_create: string;
   _use: string;
   _orientation?: string | null;
+  _cert_template_back_file?: string | null;
 }
 
 export interface SignatureRow {

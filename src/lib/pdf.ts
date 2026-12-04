@@ -16,6 +16,7 @@ export interface CertificateRenderData {
   dateEnd: string | null;
   idpHours: string | null;
   templateUrl: string;
+  backTemplateUrl?: string | null;
   signatureUrl: string;
   signerName: string;
   signerPosition1: string;
@@ -404,132 +405,147 @@ export async function generateCertificatePdfBytes(
     }
 
     // =========================================================================
-    // PAGE 2: BACK OF CERTIFICATE (Verification QR Code & Barcode at Bottom-Left)
+    // PAGE 2: BACK OF CERTIFICATE (Custom Back Image OR System-Generated + Bottom-Left QR/Barcode)
     // =========================================================================
-    if (rawCode) {
+    const backBgImg = item.backTemplateUrl ? await getImage(item.backTemplateUrl) : null;
+    if (rawCode || backBgImg) {
       const backPage = pdfDoc.addPage([pageWidth, pageHeight]);
-      const formattedCode = formatVerifyCode(rawCode);
-      const verifyUrl = siteOrigin
-        ? `${siteOrigin}/verify?code=${rawCode}`
-        : `/verify?code=${rawCode}`;
 
-      // Official subtle border frame matching GDMS navy/gold
-      backPage.drawRectangle({
-        x: 20,
-        y: 20,
-        width: pageWidth - 40,
-        height: pageHeight - 40,
-        borderColor: rgb(0.84, 0.87, 0.91),
-        borderWidth: 1,
-      });
-
-      if (logoImg) {
-        const logoFit = fitAspectRatio(logoImg.width, logoImg.height, 92, 92);
-        backPage.drawImage(logoImg, {
-          x: (pageWidth - logoFit.width) / 2,
-          y: pageHeight - 170,
-          width: logoFit.width,
-          height: logoFit.height,
-          opacity: 0.92,
+      if (backBgImg) {
+        // Custom back-side background uploaded by admin
+        backPage.drawImage(backBgImg, {
+          x: 0,
+          y: 0,
+          width: pageWidth,
+          height: pageHeight,
         });
+      } else {
+        // Default system-generated official back page
+        backPage.drawRectangle({
+          x: 20,
+          y: 20,
+          width: pageWidth - 40,
+          height: pageHeight - 40,
+          borderColor: rgb(0.84, 0.87, 0.91),
+          borderWidth: 1,
+        });
+
+        if (logoImg) {
+          const logoFit = fitAspectRatio(logoImg.width, logoImg.height, 92, 92);
+          backPage.drawImage(logoImg, {
+            x: (pageWidth - logoFit.width) / 2,
+            y: pageHeight - 170,
+            width: logoFit.width,
+            height: logoFit.height,
+            opacity: 0.92,
+          });
+        }
+
+        drawCenteredBlock(
+          backPage,
+          "เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)",
+          pageHeight - 200,
+          fontBold,
+          18,
+          contentMaxW,
+          navyInk
+        );
+        drawCenteredBlock(
+          backPage,
+          `ผู้ได้รับหนังสือรับรอง: ${item.recipientName}`,
+          pageHeight - 228,
+          fontRegular,
+          16,
+          contentMaxW,
+          darkInk
+        );
+        drawCenteredBlock(
+          backPage,
+          `โครงการ: ${toThaiDigits(item.projectName)}`,
+          pageHeight - 252,
+          fontRegular,
+          15,
+          contentMaxW,
+          darkInk
+        );
       }
 
-      drawCenteredBlock(
-        backPage,
-        "เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)",
-        pageHeight - 200,
-        fontBold,
-        18,
-        contentMaxW,
-        navyInk
-      );
-      drawCenteredBlock(
-        backPage,
-        `ผู้ได้รับหนังสือรับรอง: ${item.recipientName}`,
-        pageHeight - 228,
-        fontRegular,
-        16,
-        contentMaxW,
-        darkInk
-      );
-      drawCenteredBlock(
-        backPage,
-        `โครงการ: ${toThaiDigits(item.projectName)}`,
-        pageHeight - 252,
-        fontRegular,
-        15,
-        contentMaxW,
-        darkInk
-      );
+      if (rawCode) {
+        const formattedCode = formatVerifyCode(rawCode);
+        const verifyUrl = siteOrigin
+          ? `${siteOrigin}/verify?code=${rawCode}`
+          : `/verify?code=${rawCode}`;
 
-      // Verification Box at BOTTOM-LEFT CORNER of back page
-      const boxX = 34;
-      const boxY = 34;
-      const boxW = isPortrait ? 350 : 365;
-      const boxH = 114;
+        // Verification Box at BOTTOM-LEFT CORNER of back page
+        const boxX = 34;
+        const boxY = 34;
+        const boxW = isPortrait ? 350 : 365;
+        const boxH = 114;
 
-      backPage.drawRectangle({
-        x: boxX,
-        y: boxY,
-        width: boxW,
-        height: boxH,
-        color: rgb(0.99, 0.99, 1),
-        borderColor: navyInk,
-        borderWidth: 1.2,
-      });
-
-      const qrSize = 86;
-      const qrX = boxX + 12;
-      const qrY = boxY + (boxH - qrSize) / 2;
-      const qrBytes = await generateQrPngBytes(verifyUrl);
-      if (qrBytes) {
-        const qrImg = await pdfDoc.embedPng(qrBytes);
-        backPage.drawImage(qrImg, {
-          x: qrX,
-          y: qrY,
-          width: qrSize,
-          height: qrSize,
+        backPage.drawRectangle({
+          x: boxX,
+          y: boxY,
+          width: boxW,
+          height: boxH,
+          color: rgb(1, 1, 1),
+          opacity: 0.96,
+          borderColor: navyInk,
+          borderWidth: 1.2,
         });
-      }
 
-      const rightX = qrX + qrSize + 12;
-      const rightMaxW = boxW - (qrSize + 36);
+        const qrSize = 86;
+        const qrX = boxX + 12;
+        const qrY = boxY + (boxH - qrSize) / 2;
+        const qrBytes = await generateQrPngBytes(verifyUrl);
+        if (qrBytes) {
+          const qrImg = await pdfDoc.embedPng(qrBytes);
+          backPage.drawImage(qrImg, {
+            x: qrX,
+            y: qrY,
+            width: qrSize,
+            height: qrSize,
+          });
+        }
 
-      backPage.drawText("ตรวจสอบความถูกต้องของหนังสือรับรอง", {
-        x: rightX,
-        y: boxY + boxH - 22,
-        size: 13,
-        font: fontBold,
-        color: navyInk,
-      });
+        const rightX = qrX + qrSize + 12;
+        const rightMaxW = boxW - (qrSize + 36);
 
-      const barcodeBytes = generateBarcodePngBytes(rawCode);
-      if (barcodeBytes) {
-        const bcImg = await pdfDoc.embedPng(barcodeBytes);
-        const bcFit = fitAspectRatio(bcImg.width, bcImg.height, rightMaxW, 42);
-        backPage.drawImage(bcImg, {
+        backPage.drawText("ตรวจสอบความถูกต้องของหนังสือรับรอง", {
           x: rightX,
-          y: boxY + 42,
-          width: bcFit.width,
-          height: bcFit.height,
+          y: boxY + boxH - 22,
+          size: 13,
+          font: fontBold,
+          color: navyInk,
+        });
+
+        const barcodeBytes = generateBarcodePngBytes(rawCode);
+        if (barcodeBytes) {
+          const bcImg = await pdfDoc.embedPng(barcodeBytes);
+          const bcFit = fitAspectRatio(bcImg.width, bcImg.height, rightMaxW, 42);
+          backPage.drawImage(bcImg, {
+            x: rightX,
+            y: boxY + 42,
+            width: bcFit.width,
+            height: bcFit.height,
+          });
+        }
+
+        backPage.drawText(`รหัสตรวจสอบ: ${formattedCode}`, {
+          x: rightX,
+          y: boxY + 24,
+          size: 13.5,
+          font: fontBold,
+          color: darkInk,
+        });
+
+        backPage.drawText("สแกน QR Code หรือกรอกรหัสบาร์โค้ดที่เมนู ตรวจสอบใบประกาศ", {
+          x: rightX,
+          y: boxY + 10,
+          size: 10,
+          font: fontRegular,
+          color: rgb(0.37, 0.42, 0.49),
         });
       }
-
-      backPage.drawText(`รหัสตรวจสอบ: ${formattedCode}`, {
-        x: rightX,
-        y: boxY + 24,
-        size: 13.5,
-        font: fontBold,
-        color: darkInk,
-      });
-
-      backPage.drawText("สแกน QR Code หรือกรอกรหัสบาร์โค้ดที่เมนู ตรวจสอบใบประกาศ", {
-        x: rightX,
-        y: boxY + 10,
-        size: 10,
-        font: fontRegular,
-        color: rgb(0.37, 0.42, 0.49),
-      });
     }
   }
 

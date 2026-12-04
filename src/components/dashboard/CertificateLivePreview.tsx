@@ -12,6 +12,7 @@ import {
 export interface CertificateLivePreviewProps {
   orientation: CertOrientation;
   templateUrl: string;
+  backTemplateUrl?: string;
   projectName: string;
   projectDetails: string;
   trainingLocation: string;
@@ -68,6 +69,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           dateEnd: props.dateEnd || null,
           idpHours: props.idpHours || "6",
           templateUrl: props.templateUrl,
+          backTemplateUrl: props.backTemplateUrl || null,
           signatureUrl: props.signatureUrl,
           signerName: props.signerName || "ผู้ลงนามรับรอง",
           signerPosition1: props.signerPosition1 || "ตำแหน่งผู้ลงนาม",
@@ -265,40 +267,50 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
               </div>
             </>
           ) : (
-            /* Back Page Preview */
-            <div className="absolute inset-0 bg-white p-[4%] flex flex-col justify-between">
-              <div className="border border-gdms-line h-full w-full relative flex flex-col items-center pt-[10%] px-[8%] text-center">
+            /* Back Page Preview (Custom Back Image OR System-Generated) */
+            <div className="absolute inset-0 bg-white">
+              {props.backTemplateUrl ? (
                 <img
-                  src="/logo.jpg"
-                  alt="โลโก้หน่วยงาน"
-                  className="w-12 h-12 rounded-full object-contain mb-2"
+                  src={props.backTemplateUrl}
+                  alt="พื้นหลังด้านหลังใบประกาศ"
+                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
                 />
-                <div className="text-[12px] font-bold text-gdms-navy800">
-                  เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)
-                </div>
-                <div className="text-[10px] text-gdms-ink mt-1">
-                  ผู้ได้รับหนังสือรับรอง: {sampleRecipient}
-                </div>
-                <div className="text-[9.5px] text-gdms-muted mt-0.5 line-clamp-2">
-                  โครงการ: {toThaiDigits(displayProject)}
-                </div>
-
-                {/* Bottom-Left Verification Box */}
-                <div className="absolute bottom-[4%] left-[4%] w-[64%] max-w-[240px] border border-gdms-navy800 bg-white p-2 flex items-center gap-2 text-left shadow-sm">
-                  <div className="w-12 h-12 bg-gdms-navy50 border border-gdms-line flex items-center justify-center shrink-0">
-                    <QrCode className="w-9 h-9 text-gdms-navy800" />
+              ) : (
+                <div className="absolute inset-0 p-[4%]">
+                  <div className="border border-gdms-line h-full w-full flex flex-col items-center pt-[10%] px-[8%] text-center">
+                    <img
+                      src="/logo.jpg"
+                      alt="โลโก้หน่วยงาน"
+                      className="w-12 h-12 rounded-full object-contain mb-2"
+                    />
+                    <div className="text-[12px] font-bold text-gdms-navy800">
+                      เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)
+                    </div>
+                    <div className="text-[10px] text-gdms-ink mt-1">
+                      ผู้ได้รับหนังสือรับรอง: {sampleRecipient}
+                    </div>
+                    <div className="text-[9.5px] text-gdms-muted mt-0.5 line-clamp-2">
+                      โครงการ: {toThaiDigits(displayProject)}
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-[8px] font-bold text-gdms-navy800 leading-tight">
-                      ตรวจสอบความถูกต้องของหนังสือรับรอง
-                    </div>
-                    <div className="h-4 bg-[repeating-linear-gradient(90deg,#0b2a5b_0px,#0b2a5b_2px,transparent_2px,transparent_4px)] opacity-85" />
-                    <div className="text-[8px] font-bold font-mono text-gdms-ink">
-                      2569-0001-00001-999
-                    </div>
-                    <div className="text-[6.5px] text-gdms-muted leading-tight">
-                      สแกน QR Code หรือกรอกรหัสที่เมนูตรวจสอบใบประกาศ
-                    </div>
+                </div>
+              )}
+
+              {/* Bottom-Left Verification Box */}
+              <div className="absolute bottom-[4%] left-[4%] w-[64%] max-w-[240px] border border-gdms-navy800 bg-white/95 p-2 flex items-center gap-2 text-left shadow-sm">
+                <div className="w-12 h-12 bg-gdms-navy50 border border-gdms-line flex items-center justify-center shrink-0">
+                  <QrCode className="w-9 h-9 text-gdms-navy800" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[8px] font-bold text-gdms-navy800 leading-tight">
+                    ตรวจสอบความถูกต้องของหนังสือรับรอง
+                  </div>
+                  <div className="h-4 bg-[repeating-linear-gradient(90deg,#0b2a5b_0px,#0b2a5b_2px,transparent_2px,transparent_4px)] opacity-85" />
+                  <div className="text-[8px] font-bold font-mono text-gdms-ink">
+                    2569-0001-00001-999
+                  </div>
+                  <div className="text-[6.5px] text-gdms-muted leading-tight">
+                    สแกน QR Code หรือกรอกรหัสที่เมนูตรวจสอบใบประกาศ
                   </div>
                 </div>
               </div>

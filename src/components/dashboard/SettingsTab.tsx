@@ -60,10 +60,12 @@ export function SettingsTab() {
   const [processedSign, setProcessedSign] = useState<ProcessedSignatureResult | null>(null);
   const [uploadingSign, setUploadingSign] = useState(false);
 
-  // Template upload + preview state
+  // Template upload + preview state (front & optional back)
   const [tplName, setTplName] = useState("");
   const [tplFile, setTplFile] = useState<File | null>(null);
   const [tplPreviewUrl, setTplPreviewUrl] = useState("");
+  const [tplBackFile, setTplBackFile] = useState<File | null>(null);
+  const [tplBackPreviewUrl, setTplBackPreviewUrl] = useState("");
   const [tplOrientation, setTplOrientation] = useState<CertOrientation>("landscape");
   const [uploadingTpl, setUploadingTpl] = useState(false);
 
@@ -138,12 +140,28 @@ export function SettingsTab() {
     };
   }, [rawSignFile, bgRemoveEnabled, bgThreshold, autoTrim]);
 
-  // Cleanup template preview URL
+  // Cleanup template preview URLs
   useEffect(() => {
     return () => {
       if (tplPreviewUrl) URL.revokeObjectURL(tplPreviewUrl);
     };
   }, [tplPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (tplBackPreviewUrl) URL.revokeObjectURL(tplBackPreviewUrl);
+    };
+  }, [tplBackPreviewUrl]);
+
+  const handleSelectTplBackFile = (file: File | null) => {
+    if (tplBackPreviewUrl) URL.revokeObjectURL(tplBackPreviewUrl);
+    setTplBackFile(file);
+    if (!file) {
+      setTplBackPreviewUrl("");
+      return;
+    }
+    setTplBackPreviewUrl(URL.createObjectURL(file));
+  };
 
   const handleSetDefaultSignature = async (targetId: number) => {
     setSettingDefaultId(targetId);
@@ -287,6 +305,23 @@ export function SettingsTab() {
       }
       const { data: pubUrl } = supabase.storage.from("cert").getPublicUrl(fileName);
 
+      let backPublicUrl: string | null = null;
+      if (tplBackFile) {
+        const backExt = tplBackFile.name.split(".").pop() || "jpg";
+        const backFileName = `cert-back-${Date.now()}.${backExt}`;
+        const { error: backErr } = await supabase.storage
+          .from("cert")
+          .upload(backFileName, tplBackFile, { upsert: true });
+        if (backErr) {
+          alert("อัปโหลดภาพด้านหลังไม่สำเร็จ: " + backErr.message);
+          return;
+        }
+        const { data: backPub } = supabase.storage
+          .from("cert")
+          .getPublicUrl(backFileName);
+        backPublicUrl = backPub.publicUrl;
+      }
+
       const { error } = await supabase.from("_cert_template").insert({
         _cert_template_name: tplName.trim(),
         _cert_template_real_name: pubUrl.publicUrl,
@@ -295,6 +330,7 @@ export function SettingsTab() {
         _user_upload: "1",
         _use: "1",
         _orientation: tplOrientation,
+        _cert_template_back_file: backPublicUrl,
       });
 
       if (error) {
@@ -303,6 +339,7 @@ export function SettingsTab() {
       }
       setTplName("");
       handleSelectTplFile(null);
+      handleSelectTplBackFile(null);
       await loadSection("template");
     } finally {
       setUploadingTpl(false);
@@ -720,12 +757,27 @@ export function SettingsTab() {
                 <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 border-dashed border-gdms-navy600/40 bg-white hover:bg-gdms-navy50 cursor-pointer text-xs font-semibold text-gdms-navy800 transition">
                   <Upload className="w-4 h-4 text-gdms-gold" />
                   <span className="truncate">
-                    {tplFile ? tplFile.name : "เลือกไฟล์ภาพพื้นหลังใบประกาศ (JPG/PNG)..."}
+                    {tplFile ? `ด้านหน้า: ${tplFile.name}` : "เลือกไฟล์ภาพด้านหน้าใบประกาศ (JPG/PNG) *"}
                   </span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg"
                     onChange={(e) => handleSelectTplFile(e.target.files?.[0] || null)}
+                    className="hidden"
+                  />
+                </label>
+
+                <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-dashed border-gdms-line bg-white hover:bg-gdms-navy50 cursor-pointer text-xs font-semibold text-gdms-navy700 transition">
+                  <ImageIcon className="w-4 h-4 text-gdms-navy600" />
+                  <span className="truncate">
+                    {tplBackFile
+                      ? `ด้านหลัง: ${tplBackFile.name}`
+                      : "เลือกภาพด้านหลังใบประกาศ (ไม่บังคับ — หากไม่แนบระบบจะสร้างให้อัตโนมัติ)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    onChange={(e) => handleSelectTplBackFile(e.target.files?.[0] || null)}
                     className="hidden"
                   />
                 </label>
@@ -744,21 +796,42 @@ export function SettingsTab() {
                 </button>
               </div>
 
-              <div className="lg:col-span-5 bg-white rounded-xl border border-gdms-line p-3 flex items-center justify-center min-h-[170px]">
-                {tplPreviewUrl ? (
-                  <img
-                    src={tplPreviewUrl}
-                    alt="ตัวอย่างแบบใบประกาศ"
-                    className={`max-h-48 object-contain rounded shadow-sm border border-gdms-line ${
-                      tplOrientation === "portrait" ? "aspect-[210/297]" : "aspect-[297/210]"
-                    }`}
-                  />
-                ) : (
-                  <div className="text-center text-xs text-gdms-muted space-y-1">
-                    <ImageIcon className="w-7 h-7 mx-auto text-gdms-navy600/40" />
-                    <div>ตัวอย่างแบบใบประกาศจะแสดงที่นี่</div>
-                  </div>
-                )}
+              <div className="lg:col-span-5 bg-white rounded-xl border border-gdms-line p-3 grid grid-cols-2 gap-2.5 items-center min-h-[170px]">
+                <div className="flex flex-col items-center justify-center gap-1">
+                  <span className="text-[10px] font-semibold text-gdms-navy800">ด้านหน้า</span>
+                  {tplPreviewUrl ? (
+                    <img
+                      src={tplPreviewUrl}
+                      alt="ตัวอย่างแบบใบประกาศด้านหน้า"
+                      className={`max-h-40 object-contain rounded shadow-sm border border-gdms-line ${
+                        tplOrientation === "portrait" ? "aspect-[210/297]" : "aspect-[297/210]"
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-28 rounded border border-dashed border-gdms-line bg-gdms-bg flex flex-col items-center justify-center text-[10px] text-gdms-muted">
+                      <ImageIcon className="w-5 h-5 text-gdms-navy600/40 mb-1" />
+                      ยังไม่ได้เลือก
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-col items-center justify-center gap-1">
+                  <span className="text-[10px] font-semibold text-gdms-muted">
+                    ด้านหลัง (ไม่บังคับ)
+                  </span>
+                  {tplBackPreviewUrl ? (
+                    <img
+                      src={tplBackPreviewUrl}
+                      alt="ตัวอย่างแบบใบประกาศด้านหลัง"
+                      className={`max-h-40 object-contain rounded shadow-sm border border-gdms-line ${
+                        tplOrientation === "portrait" ? "aspect-[210/297]" : "aspect-[297/210]"
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-28 rounded border border-dashed border-gdms-line bg-gdms-bg flex flex-col items-center justify-center text-center px-2 text-[10px] text-gdms-muted">
+                      ใช้ด้านหลังมาตรฐานของระบบ
+                    </div>
+                  )}
+                </div>
               </div>
             </form>
 
@@ -784,15 +857,22 @@ export function SettingsTab() {
                       <span className="text-xs font-bold text-gdms-navy800 truncate">
                         {t._cert_template_name}
                       </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 ${
-                          isPortrait
-                            ? "bg-amber-50 text-amber-800 border border-amber-200"
-                            : "bg-gdms-navy100 text-gdms-navy800"
-                        }`}
-                      >
-                        {isPortrait ? "แนวตั้ง" : "แนวนอน"}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {t._cert_template_back_file && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            มีด้านหลัง
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                            isPortrait
+                              ? "bg-amber-50 text-amber-800 border border-amber-200"
+                              : "bg-gdms-navy100 text-gdms-navy800"
+                          }`}
+                        >
+                          {isPortrait ? "แนวตั้ง" : "แนวนอน"}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
