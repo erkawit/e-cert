@@ -70,9 +70,12 @@ export function ProfileTab({ user, onUpdated }: Props) {
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-      <h2 className="text-lg font-bold text-slate-900 mb-4">แก้ไขข้อมูลส่วนตัว</h2>
-      <form onSubmit={handleSave} className="space-y-4 text-sm">
+    <div className="max-w-2xl mx-auto bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
+      <div className="bg-gdms-navy800 text-white px-6 py-4 border-b-2 border-gdms-gold">
+        <h2 className="text-base sm:text-lg font-bold tracking-wide">แก้ไขข้อมูลส่วนตัว</h2>
+        <p className="text-xs text-gdms-goldSoft">อัปเดตชื่อ-สกุล ตำแหน่ง และรหัสผ่านสำหรับใช้งานระบบ</p>
+      </div>
+      <form onSubmit={handleSave} className="p-6 space-y-4 text-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Username</label>
@@ -182,9 +185,9 @@ export function ProfileTab({ user, onUpdated }: Props) {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white font-semibold rounded-lg disabled:opacity-60 border-b-2 border-gdms-gold transition"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-4 h-4 text-gdms-goldSoft" />
             {saving ? "กำลังบันทึก..." : "บันทึกการเปลี่ยนแปลง"}
           </button>
         </div>

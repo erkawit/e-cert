@@ -72,6 +72,10 @@ export default function LoginPage() {
         setErrorMsg("รหัสผ่านไม่ถูกต้อง");
         return;
       }
+      if (String(user._status ?? "1") === "0") {
+        setErrorMsg("บัญชีผู้ใช้งานนี้ถูกระงับหรือไม่ได้รับอนุญาตให้ใช้งานระบบ กรุณาติดต่อผู้ดูแลระบบ");
+        return;
+      }
 
       sessionStorage.setItem("ecert_user", JSON.stringify(user));
       router.push("/home");

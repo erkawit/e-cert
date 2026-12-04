@@ -109,59 +109,68 @@ export default function RequestAssignPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar mode="public" />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-10">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2">
-            ค้นหาและเข้าร่วมโครงการอบรม
-          </h1>
-          <p className="text-sm text-slate-500 mb-5">
-            เลือกโครงการที่เปิดเผยแพร่ เพื่อลงทะเบียนเข้าร่วมอบรมและรับหนังสือรับรอง
-          </p>
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 sm:py-10">
+        <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
+          <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex items-center gap-4">
+            <img
+              src="/logo.jpg"
+              alt="โลโก้ระบบ e-Certificate"
+              className="w-12 h-12 rounded-full object-contain bg-white p-1 ring-2 ring-gdms-gold/70 shrink-0"
+            />
+            <div>
+              <h1 className="text-lg sm:text-xl font-bold text-white">
+                ค้นหาและเข้าร่วมโครงการอบรม
+              </h1>
+              <p className="text-xs sm:text-sm text-gdms-goldSoft/90 mt-0.5">
+                เลือกโครงการที่เปิดเผยแพร่ เพื่อลงทะเบียนเข้าร่วมอบรมและรับหนังสือรับรอง
+              </p>
+            </div>
+          </div>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
               loadPublishedProjects(query);
             }}
-            className="flex flex-col sm:flex-row gap-3"
+            className="p-6 flex flex-col sm:flex-row gap-3"
           >
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ค้นหาชื่อโครงการอบรม..."
-              className="flex-1 px-4 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 text-sm"
+              className="flex-1 px-4 py-2.5 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600 text-sm"
             />
             <button
               type="submit"
-              className="px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg transition flex items-center justify-center gap-2 text-sm"
+              className="px-6 py-2.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white font-semibold rounded-lg transition flex items-center justify-center gap-2 text-sm border-b-2 border-gdms-gold"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-4 h-4 text-gdms-goldSoft" />
               ค้นหาโครงการ
             </button>
           </form>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-slate-500 flex items-center justify-center gap-2 text-sm">
-              <Loader2 className="w-4 h-4 animate-spin" /> กำลังโหลดรายการโครงการ...
+            <div className="p-8 text-center text-gdms-muted flex items-center justify-center gap-2 text-sm">
+              <Loader2 className="w-4 h-4 animate-spin text-gdms-navy800" /> กำลังโหลดรายการโครงการ...
             </div>
           ) : projects.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-sm">ไม่พบโครงการอบรมที่เผยแพร่</div>
+            <div className="p-8 text-center text-gdms-muted text-sm">ไม่พบโครงการอบรมที่เผยแพร่</div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-gdms-line/60">
               {projects.map((p) => (
                 <div
                   key={p.id}
-                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50"
+                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gdms-navy50/50 transition"
                 >
                   <div>
-                    <h3 className="font-semibold text-slate-900">{p._project_name}</h3>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <h3 className="font-semibold text-gdms-navy800">{p._project_name}</h3>
+                    <p className="text-xs text-gdms-muted mt-1">
                       สถานที่: {p._training_location || "-"} | วันที่:{" "}
                       {formatThaiDate(p._date_start_training)} | ชั่วโมง IDP:{" "}
                       {p._idp_count_hours || "0"} ชม.
@@ -172,9 +181,9 @@ export default function RequestAssignPage() {
                       setSelectedProject(p);
                       setCreatedAssignment(null);
                     }}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold transition"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition border-b-2 border-gdms-gold"
                   >
-                    <UserPlus className="w-4 h-4" />
+                    <UserPlus className="w-4 h-4 text-gdms-goldSoft" />
                     เข้าร่วมอบรม
                   </button>
                 </div>

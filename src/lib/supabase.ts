@@ -218,6 +218,7 @@ export interface UserRow {
   _part: string | null;
   _authentication_level: string;
   _datetime_create: string;
+  _status?: string | null;
 }
 
 export interface ProjectRow {

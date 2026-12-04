@@ -152,44 +152,50 @@ export function TrainingListTab({ user }: Props) {
 
   if (loading) {
     return (
-      <div className="p-12 text-center text-slate-500 flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin" /> กำลังโหลดรายการโครงการอบรม...
+      <div className="p-12 text-center text-gdms-muted flex items-center justify-center gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" /> กำลังโหลดรายการโครงการอบรม...
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">รายการโครงการอบรมทั้งหมด</h2>
-          <p className="text-xs text-slate-500">เข้าร่วมโครงการและพิมพ์หนังสือรับรองการอบรมของคุณ</p>
-        </div>
-
-        {isAdmin && (
-          <div className="flex items-center gap-2 text-sm">
-            <Users className="w-4 h-4 text-slate-500" />
-            <span className="text-xs text-slate-600">พิมพ์ทั้งโครงการตามฝ่าย:</span>
-            <select
-              value={selectedPart}
-              onChange={(e) => setSelectedPart(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-            >
-              <option value="all">ทุกฝ่าย/กลุ่มงาน</option>
-              {parts.map((pt) => (
-                <option key={pt.id} value={pt._part}>
-                  {pt._part}
-                </option>
-              ))}
-            </select>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
+        <div className="bg-gdms-navy800 text-white px-5 py-4 border-b-2 border-gdms-gold w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold tracking-wide">
+              รายการโครงการอบรมทั้งหมด ({projects.length} โครงการ)
+            </h2>
+            <p className="text-xs text-gdms-goldSoft">
+              เข้าร่วมโครงการและพิมพ์หนังสือรับรองการอบรมอิเล็กทรอนิกส์ของคุณ
+            </p>
           </div>
-        )}
+
+          {isAdmin && (
+            <div className="flex items-center gap-2 text-sm">
+              <Users className="w-4 h-4 text-gdms-goldSoft shrink-0" />
+              <span className="text-xs text-white/90 shrink-0">พิมพ์ทั้งโครงการตามฝ่าย:</span>
+              <select
+                value={selectedPart}
+                onChange={(e) => setSelectedPart(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-gdms-gold/50 text-xs bg-white text-gdms-ink font-medium"
+              >
+                <option value="all">ทุกฝ่าย/กลุ่มงาน</option>
+                {parts.map((pt) => (
+                  <option key={pt.id} value={pt._part}>
+                    {pt._part}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+            <thead className="bg-gdms-navy50 text-gdms-navy800 font-semibold border-b border-gdms-line">
               <tr>
                 <th className="px-4 py-3">#</th>
                 <th className="px-4 py-3">ชื่อโครงการอบรม</th>
@@ -198,21 +204,21 @@ export function TrainingListTab({ user }: Props) {
                 <th className="px-4 py-3 text-right">จัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-gdms-line/60">
               {projects.map((p, idx) => {
                 const joined = myAssignments.has(p.id);
                 const isBusy = busyId === p.id;
                 return (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
+                  <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
+                    <td className="px-4 py-3 text-gdms-muted">{idx + 1}</td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{p._project_name}</div>
-                      <div className="text-xs text-slate-500">{p._training_location}</div>
+                      <div className="font-medium text-gdms-ink">{p._project_name}</div>
+                      <div className="text-xs text-gdms-muted">{p._training_location}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                    <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
                       {formatThaiDate(p._date_start_training)}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{p._idp_count_hours || "0"} ชม.</td>
+                    <td className="px-4 py-3 text-gdms-muted">{p._idp_count_hours || "0"} ชม.</td>
                     <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                       {joined ? (
                         <button
@@ -227,9 +233,9 @@ export function TrainingListTab({ user }: Props) {
                         <button
                           onClick={() => handleJoin(p)}
                           disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition disabled:opacity-60 border-b border-gdms-gold"
                         >
-                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
+                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5 text-gdms-goldSoft" />}
                           เข้าร่วมอบรม
                         </button>
                       )}
@@ -238,7 +244,7 @@ export function TrainingListTab({ user }: Props) {
                         <button
                           onClick={() => handlePrintAllForProject(p)}
                           disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-gold hover:bg-[#a38232] text-white rounded-lg text-xs font-semibold transition disabled:opacity-60"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           พิมพ์ทั้งหมด

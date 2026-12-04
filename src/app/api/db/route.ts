@@ -65,6 +65,7 @@ const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
     "_part",
     "_authentication_level",
     "_datetime_create",
+    "_status",
   ]),
   _user_assign_project: new Set([
     "id",

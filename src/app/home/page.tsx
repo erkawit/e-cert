@@ -40,7 +40,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar
         mode="auth"
         user={user}
