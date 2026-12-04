@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import JsBarcode from "jsbarcode";
 import { formatThaiDate, toThaiDigits } from "./thai";
 import { formatVerifyCode, normalizeVerifyCode } from "./verifyCode";
+import { CertificateLayoutConfig, getDefaultLayout } from "./certLayout";
 
 export type CertOrientation = "landscape" | "portrait";
 
@@ -24,6 +25,7 @@ export interface CertificateRenderData {
   signerPosition3?: string | null;
   verifyCode?: string | null;
   orientation?: CertOrientation;
+  layout?: CertificateLayoutConfig | null;
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array | null> {
@@ -158,16 +160,18 @@ function drawCenteredBlock(
   size: number,
   maxWidth: number,
   color = rgb(0.11, 0.14, 0.2),
-  lineHeightRatio = 1.22
+  lineHeightRatio = 1.22,
+  centerX?: number
 ): number {
   if (!text) return startY;
   const { width } = page.getSize();
+  const anchorX = centerX ?? width / 2;
   const lines = wrapTextLines(text, font, size, maxWidth);
   let currY = startY;
   for (const line of lines) {
     const textWidth = font.widthOfTextAtSize(line, size);
     page.drawText(line, {
-      x: (width - textWidth) / 2,
+      x: anchorX - textWidth / 2,
       y: currY,
       size,
       font,
@@ -253,10 +257,16 @@ export async function generateCertificatePdfBytes(
       });
     }
 
-    // 2. Recipient Name + Thin Gold Accent Divider (like Image 1 & 2)
-    const nameY = isPortrait ? 505 : 368;
-    const nameSize = isPortrait ? 32 : 34;
-    let nextY = drawCenteredBlock(
+    // Resolve layout coordinates (custom dragged positions or default for orientation)
+    const orientation: CertOrientation = isPortrait ? "portrait" : "landscape";
+    const layout = item.layout || getDefaultLayout(orientation);
+
+    // 2. Recipient Name + Thin Gold Accent Divider
+    const recScale = layout.recipient.scale ?? 1;
+    const recCenterX = pageWidth * layout.recipient.x;
+    const nameSize = (isPortrait ? 32 : 34) * recScale;
+    const nameY = pageHeight * (1 - layout.recipient.y) - nameSize * 0.85;
+    const afterNameY = drawCenteredBlock(
       page,
       item.recipientName,
       nameY,
@@ -264,58 +274,70 @@ export async function generateCertificatePdfBytes(
       nameSize,
       contentMaxW,
       navyInk,
-      1.12
+      1.12,
+      recCenterX
     );
 
-    // Subtle gold divider line under recipient name
-    const divW = isPortrait ? 320 : 420;
-    const divY = nextY + 14;
+    const divW = (isPortrait ? 320 : 420) * Math.min(1.2, recScale);
+    const divY = afterNameY + nameSize * 0.35;
     page.drawLine({
-      start: { x: (pageWidth - divW) / 2, y: divY },
-      end: { x: (pageWidth + divW) / 2, y: divY },
+      start: { x: recCenterX - divW / 2, y: divY },
+      end: { x: recCenterX + divW / 2, y: divY },
       thickness: 1.2,
       color: goldLine,
       opacity: 0.75,
     });
 
-    // 3. "ได้ผ่านการอบรม" + Project Name + Details
-    nextY = divY - (isPortrait ? 28 : 22);
-    nextY = drawCenteredBlock(
+    // 3. Project Block: "ได้ผ่านการอบรม" + Project Name + Details
+    const projScale = layout.project.scale ?? 1;
+    const projCenterX = pageWidth * layout.project.x;
+    const subSize = (isPortrait ? 20 : 19) * projScale;
+    let projY = pageHeight * (1 - layout.project.y) - subSize * 0.85;
+
+    projY = drawCenteredBlock(
       page,
       "ได้ผ่านการอบรม",
-      nextY,
+      projY,
       fontRegular,
-      isPortrait ? 20 : 19,
+      subSize,
       contentMaxW,
       darkInk,
-      1.15
+      1.15,
+      projCenterX
     );
 
-    nextY = drawCenteredBlock(
+    projY = drawCenteredBlock(
       page,
       toThaiDigits(item.projectName),
-      nextY - 2,
+      projY - 2,
       fontBold,
-      isPortrait ? 22 : 22,
+      22 * projScale,
       contentMaxW,
       navyInk,
-      1.18
+      1.18,
+      projCenterX
     );
 
     if (item.projectDetails && item.projectDetails.trim()) {
-      nextY = drawCenteredBlock(
+      drawCenteredBlock(
         page,
         toThaiDigits(item.projectDetails.trim()),
-        nextY - 2,
+        projY - 2,
         fontRegular,
-        isPortrait ? 18 : 18,
+        18 * projScale,
         contentMaxW,
         darkInk,
-        1.15
+        1.15,
+        projCenterX
       );
     }
 
-    // 4. Date & Hours
+    // 4. Date, Hours, Location & Issue Date Block
+    const dateScale = layout.dateBlock.scale ?? 1;
+    const dateCenterX = pageWidth * layout.dateBlock.x;
+    const dateFontSize = 19 * dateScale;
+    let dateY = pageHeight * (1 - layout.dateBlock.y) - dateFontSize * 0.85;
+
     const dStart = formatThaiDate(item.dateStart, false);
     const dEnd = item.dateEnd ? formatThaiDate(item.dateEnd, false) : "";
     const idpNum = Number(item.idpHours || 0);
@@ -327,51 +349,56 @@ export async function generateCertificatePdfBytes(
       : idpText;
 
     if (dateLine) {
-      nextY = drawCenteredBlock(
+      dateY = drawCenteredBlock(
         page,
         dateLine,
-        nextY - 4,
+        dateY,
         fontBold,
-        isPortrait ? 19 : 19,
+        dateFontSize,
         contentMaxW,
         darkInk,
-        1.15
+        1.15,
+        dateCenterX
       );
     }
 
-    // 5. Location
     if (item.trainingLocation) {
-      nextY = drawCenteredBlock(
+      dateY = drawCenteredBlock(
         page,
         toThaiDigits(item.trainingLocation),
-        nextY - 2,
+        dateY - 2,
         fontRegular,
-        isPortrait ? 18 : 18,
+        18 * dateScale,
         contentMaxW,
         darkInk,
-        1.15
+        1.15,
+        dateCenterX
       );
     }
 
-    // 6. Issue Date
     const issueDate = formatThaiDate(item.dateStart, true);
     if (issueDate) {
       drawCenteredBlock(
         page,
         `ให้ไว้ ณ วันที่ ${issueDate}`,
-        Math.min(nextY - 6, isPortrait ? 292 : 222),
+        dateY - 4,
         fontBold,
-        isPortrait ? 19 : 19,
+        dateFontSize,
         contentMaxW,
         darkInk,
-        1.15
+        1.15,
+        dateCenterX
       );
     }
 
-    // 7. Signature Image (aspect-ratio preserved, centered inside signature box)
-    const sigBoxBottomY = isPortrait ? 195 : 140;
-    const sigBoxMaxW = isPortrait ? 160 : 165;
-    const sigBoxMaxH = isPortrait ? 60 : 58;
+    // 5. Signature & Signer Block (aspect-ratio preserved)
+    const sigScale = layout.signature.scale ?? 1;
+    const sigCenterX = pageWidth * layout.signature.x;
+    const sigBoxMaxW = (isPortrait ? 160 : 165) * sigScale;
+    const sigBoxMaxH = (isPortrait ? 60 : 58) * sigScale;
+    const sigTopY = pageHeight * (1 - layout.signature.y);
+    const sigBoxBottomY = sigTopY - sigBoxMaxH;
+
     const sigImg = await getImage(item.signatureUrl);
     if (sigImg) {
       const fitted = fitAspectRatio(
@@ -381,27 +408,66 @@ export async function generateCertificatePdfBytes(
         sigBoxMaxH
       );
       page.drawImage(sigImg, {
-        x: (pageWidth - fitted.width) / 2,
+        x: sigCenterX - fitted.width / 2,
         y: sigBoxBottomY + (sigBoxMaxH - fitted.height) / 2,
         width: fitted.width,
         height: fitted.height,
       });
     }
 
-    // 8. Signer Name & Positions
-    const signerBaseY = isPortrait ? 175 : 122;
+    const signerBaseY = sigBoxBottomY - 18 * sigScale;
     const displaySignerName = item.signerName
       ? item.signerName.startsWith("(")
         ? item.signerName
         : `(${item.signerName})`
       : "";
-    drawCenteredBlock(page, displaySignerName, signerBaseY, fontBold, 19, contentMaxW, darkInk);
-    drawCenteredBlock(page, item.signerPosition1, signerBaseY - 22, fontRegular, 18, contentMaxW, darkInk);
+    drawCenteredBlock(
+      page,
+      displaySignerName,
+      signerBaseY,
+      fontBold,
+      19 * sigScale,
+      contentMaxW,
+      darkInk,
+      1.18,
+      sigCenterX
+    );
+    drawCenteredBlock(
+      page,
+      item.signerPosition1,
+      signerBaseY - 21 * sigScale,
+      fontRegular,
+      18 * sigScale,
+      contentMaxW,
+      darkInk,
+      1.18,
+      sigCenterX
+    );
     if (item.signerPosition2) {
-      drawCenteredBlock(page, item.signerPosition2, signerBaseY - 42, fontRegular, 18, contentMaxW, darkInk);
+      drawCenteredBlock(
+        page,
+        item.signerPosition2,
+        signerBaseY - 41 * sigScale,
+        fontRegular,
+        18 * sigScale,
+        contentMaxW,
+        darkInk,
+        1.18,
+        sigCenterX
+      );
     }
     if (item.signerPosition3) {
-      drawCenteredBlock(page, item.signerPosition3, signerBaseY - 62, fontRegular, 18, contentMaxW, darkInk);
+      drawCenteredBlock(
+        page,
+        item.signerPosition3,
+        signerBaseY - 61 * sigScale,
+        fontRegular,
+        18 * sigScale,
+        contentMaxW,
+        darkInk,
+        1.18,
+        sigCenterX
+      );
     }
 
     // =========================================================================

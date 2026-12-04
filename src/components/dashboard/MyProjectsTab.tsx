@@ -23,6 +23,7 @@ import {
 } from "@/lib/supabase";
 import { formatThaiDate } from "@/lib/thai";
 import { CertOrientation } from "@/lib/pdf";
+import { CertificateLayoutConfig, getDefaultLayout } from "@/lib/certLayout";
 import { CertificateLivePreview } from "./CertificateLivePreview";
 
 interface Props {
@@ -51,6 +52,14 @@ export function MyProjectsTab({ user }: Props) {
   const [signatureId, setSignatureId] = useState("");
   const [statusPublish, setStatusPublish] = useState("1");
   const [orientation, setOrientation] = useState<CertOrientation>("landscape");
+  const [layoutConfig, setLayoutConfig] = useState<CertificateLayoutConfig>(() =>
+    getDefaultLayout("landscape")
+  );
+
+  const handleChangeOrientation = (next: CertOrientation) => {
+    setOrientation(next);
+    setLayoutConfig(getDefaultLayout(next));
+  };
 
   // New template upload state + live preview URLs (front & optional back)
   const [newTplFile, setNewTplFile] = useState<File | null>(null);
@@ -154,9 +163,9 @@ export function MyProjectsTab({ user }: Props) {
     const img = new Image();
     img.onload = () => {
       if (img.naturalHeight > img.naturalWidth) {
-        setOrientation("portrait");
+        handleChangeOrientation("portrait");
       } else {
-        setOrientation("landscape");
+        handleChangeOrientation("landscape");
       }
     };
     img.src = url;
@@ -166,7 +175,7 @@ export function MyProjectsTab({ user }: Props) {
     setTemplateId(id);
     const found = templates.find((t) => String(t.id) === id);
     if (found && !newTplFile) {
-      setOrientation(found._orientation === "portrait" ? "portrait" : "landscape");
+      handleChangeOrientation(found._orientation === "portrait" ? "portrait" : "landscape");
     }
   };
 
@@ -286,6 +295,7 @@ export function MyProjectsTab({ user }: Props) {
         _signature_id: signatureId || null,
         _status_publish: statusPublish,
         _orientation: orientation,
+        _layout_config: JSON.stringify(layoutConfig),
       });
 
       if (error) {
@@ -439,7 +449,7 @@ export function MyProjectsTab({ user }: Props) {
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setOrientation("landscape")}
+                      onClick={() => handleChangeOrientation("landscape")}
                       className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition ${
                         orientation === "landscape"
                           ? "border-gdms-navy800 bg-gdms-navy50 text-gdms-navy800 shadow-xs"
@@ -454,7 +464,7 @@ export function MyProjectsTab({ user }: Props) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setOrientation("portrait")}
+                      onClick={() => handleChangeOrientation("portrait")}
                       className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition ${
                         orientation === "portrait"
                           ? "border-gdms-navy800 bg-gdms-navy50 text-gdms-navy800 shadow-xs"
@@ -734,6 +744,8 @@ export function MyProjectsTab({ user }: Props) {
                   signerPosition1={selectedSignature?._signature_self_sign_position || ""}
                   signerPosition2={selectedSignature?._signature_self_sign_position_2}
                   signerPosition3={selectedSignature?._signature_self_sign_position_3}
+                  layout={layoutConfig}
+                  onChangeLayout={setLayoutConfig}
                 />
               </div>
             </form>

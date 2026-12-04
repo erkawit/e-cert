@@ -237,6 +237,7 @@ export interface ProjectRow {
   _status_publish: string;
   _datetime_create: string;
   _orientation?: string | null;
+  _layout_config?: string | null;
 }
 
 export interface CertTemplateRow {

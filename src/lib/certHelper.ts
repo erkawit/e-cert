@@ -7,6 +7,7 @@ import {
   UserAssignProjectRow,
 } from "./supabase";
 import { CertificateRenderData } from "./pdf";
+import { parseLayoutConfig } from "./certLayout";
 
 export async function buildCertificateDataForAssignment(
   assignment: UserAssignProjectRow,
@@ -68,5 +69,6 @@ export async function buildCertificateDataForAssignment(
     signerPosition3: sig?._signature_self_sign_position_3 || null,
     verifyCode: assignment._verify_code || null,
     orientation,
+    layout: parseLayoutConfig(project._layout_config, orientation),
   };
 }

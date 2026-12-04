@@ -53,6 +53,7 @@ const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
     "_status_publish",
     "_datetime_create",
     "_orientation",
+    "_layout_config",
   ]),
   _user: new Set([
     "id",
