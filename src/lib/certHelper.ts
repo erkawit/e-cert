@@ -57,8 +57,8 @@ export async function buildCertificateDataForAssignment(
     templateUrl: tpl
       ? resolveAssetUrl(tpl._cert_template_path_file, tpl._cert_template_real_name)
       : "",
-    backTemplateUrl: tpl?._cert_template_back_file
-      ? resolveAssetUrl("", tpl._cert_template_back_file)
+    backTemplateUrl: project._cert_back_image
+      ? resolveAssetUrl("", project._cert_back_image)
       : "",
     signatureUrl: sig
       ? resolveAssetUrl(sig._signature_self_file_path, sig._signature_self_file_real_name)

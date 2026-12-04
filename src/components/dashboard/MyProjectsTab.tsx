@@ -202,11 +202,7 @@ export function MyProjectsTab({ user }: Props) {
         )
       : "";
 
-  const previewBackTemplateUrl = newTplBackPreviewUrl
-    ? newTplBackPreviewUrl
-    : selectedTemplate?._cert_template_back_file
-      ? resolveAssetUrl("", selectedTemplate._cert_template_back_file)
-      : "";
+  const previewBackTemplateUrl = newTplBackPreviewUrl || "";
 
   const previewSignatureUrl = selectedSignature
     ? resolveAssetUrl(
@@ -263,7 +259,6 @@ export function MyProjectsTab({ user }: Props) {
             _user_upload: String(user.id),
             _use: "1",
             _orientation: orientation,
-            _cert_template_back_file: uploadedBackUrl,
           })
           .select()
           .single();
@@ -273,12 +268,6 @@ export function MyProjectsTab({ user }: Props) {
           return;
         }
         finalTemplateId = String(tplInserted.id);
-      } else if (uploadedBackUrl && finalTemplateId) {
-        // Attach uploaded back image to the currently selected existing template
-        await supabase
-          .from("_cert_template")
-          .update({ _cert_template_back_file: uploadedBackUrl })
-          .eq("id", Number(finalTemplateId));
       }
 
       const { error } = await supabase.from("_project").insert({
@@ -296,6 +285,7 @@ export function MyProjectsTab({ user }: Props) {
         _status_publish: statusPublish,
         _orientation: orientation,
         _layout_config: JSON.stringify(layoutConfig),
+        _cert_back_image: uploadedBackUrl,
       });
 
       if (error) {
@@ -632,23 +622,20 @@ export function MyProjectsTab({ user }: Props) {
                   </div>
                 </div>
 
-                {/* Upload New Background Template (Front & Optional Back) */}
-                <div className="p-3.5 bg-gdms-navy50 rounded-xl border border-dashed border-gdms-navy600/40 space-y-2.5">
+                {/* Upload New Front Template (Optional) */}
+                <div className="p-3.5 bg-gdms-navy50 rounded-xl border border-dashed border-gdms-navy600/40 space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-gdms-navy800 flex items-center gap-1.5">
                       <Upload className="w-3.5 h-3.5 text-gdms-gold" />
-                      อัปโหลดภาพพื้นหลังใบประกาศ (ด้านหน้า / ด้านหลัง)
+                      หรืออัปโหลดภาพพื้นหลังด้านหน้าใหม่ (JPG/PNG)
                     </label>
-                    {(newTplFile || newTplBackFile) && (
+                    {newTplFile && (
                       <button
                         type="button"
-                        onClick={() => {
-                          handleSelectNewTemplateFile(null);
-                          handleSelectNewTemplateBackFile(null);
-                        }}
+                        onClick={() => handleSelectNewTemplateFile(null)}
                         className="text-[11px] text-gdms-danger hover:underline font-medium"
                       >
-                        ยกเลิกไฟล์ที่แนบ
+                        ยกเลิก
                       </button>
                     )}
                   </div>
@@ -663,7 +650,7 @@ export function MyProjectsTab({ user }: Props) {
                     <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gdms-line hover:bg-gdms-navy100/60 text-gdms-navy800 text-xs font-semibold cursor-pointer transition">
                       <ImageIcon className="w-3.5 h-3.5 text-gdms-gold" />
                       <span className="truncate">
-                        {newTplFile ? `ด้านหน้า: ${newTplFile.name}` : "เลือกภาพด้านหน้า (JPG/PNG)"}
+                        {newTplFile ? newTplFile.name : "เลือกภาพด้านหน้า (JPG/PNG)"}
                       </span>
                       <input
                         type="file"
@@ -675,36 +662,41 @@ export function MyProjectsTab({ user }: Props) {
                       />
                     </label>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gdms-line hover:bg-gdms-navy100/60 text-gdms-navy800 text-xs font-semibold cursor-pointer transition">
+                </div>
+
+                {/* Project-specific Back-Side Image (Used immediately for THIS project only) */}
+                <div className="p-3.5 bg-white rounded-xl border border-gdms-line space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-gdms-navy800 flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-gdms-navy600" />
-                      <span className="truncate">
-                        {newTplBackFile
-                          ? `ด้านหลัง: ${newTplBackFile.name}`
-                          : "เลือกภาพด้านหลัง (ไม่บังคับ — หากไม่แนบระบบจะสร้างให้อัตโนมัติ)"}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg"
-                        onChange={(e) =>
-                          handleSelectNewTemplateBackFile(e.target.files?.[0] || null)
-                        }
-                        className="hidden"
-                      />
+                      แนบภาพด้านหลังใบประกาศสำหรับโครงการนี้ (ไม่บังคับ)
                     </label>
                     {newTplBackFile && (
                       <button
                         type="button"
                         onClick={() => handleSelectNewTemplateBackFile(null)}
-                        className="text-[11px] text-gdms-danger hover:underline shrink-0"
+                        className="text-[11px] text-gdms-danger hover:underline font-medium"
                       >
-                        ลบด้านหลัง
+                        ลบภาพด้านหลัง
                       </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-gdms-muted">
-                    สลับดูแท็บ &ldquo;ด้านหน้า / ด้านหลัง&rdquo; ในตัวอย่างด้านขวาเพื่อตรวจสอบภาพพื้นหลังพร้อมกล่อง QR Code และบาร์โค้ด
-                  </p>
+                  <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gdms-navy50 border border-dashed border-gdms-navy600/40 hover:bg-gdms-navy100/60 text-gdms-navy800 text-xs font-semibold cursor-pointer transition">
+                    <Upload className="w-3.5 h-3.5 text-gdms-gold" />
+                    <span className="truncate">
+                      {newTplBackFile
+                        ? `แนบแล้ว: ${newTplBackFile.name}`
+                        : "เลือกภาพด้านหลัง (JPG/PNG) — หากไม่แนบ ระบบจะสร้างด้านหลังมาตรฐานให้อัตโนมัติ"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      onChange={(e) =>
+                        handleSelectNewTemplateBackFile(e.target.files?.[0] || null)
+                      }
+                      className="hidden"
+                    />
+                  </label>
                 </div>
 
                 {/* Action Buttons */}

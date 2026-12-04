@@ -238,6 +238,7 @@ export interface ProjectRow {
   _datetime_create: string;
   _orientation?: string | null;
   _layout_config?: string | null;
+  _cert_back_image?: string | null;
 }
 
 export interface CertTemplateRow {

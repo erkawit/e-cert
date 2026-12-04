@@ -54,6 +54,7 @@ const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
     "_datetime_create",
     "_orientation",
     "_layout_config",
+    "_cert_back_image",
   ]),
   _user: new Set([
     "id",
