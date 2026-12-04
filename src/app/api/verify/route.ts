@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
         s._signature_self_sign_position_3
       FROM _user_assign_project uap
       JOIN _project p ON p.id = uap._project_id
-      LEFT JOIN _signature s ON s.id = NULLIF(p._signature_id, '')::BIGINT
+      LEFT JOIN _signature s ON s.id = CASE WHEN p._signature_id ~ '^[0-9]+$' THEN p._signature_id::BIGINT ELSE NULL END
       WHERE uap._verify_code = $1
       LIMIT 1`,
       [code]
