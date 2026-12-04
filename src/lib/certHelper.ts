@@ -40,9 +40,15 @@ export async function buildCertificateDataForAssignment(
 
   const recipientName = `${assignment._front_name || ""}${assignment._fname || ""} ${assignment._lname || ""}`.trim();
 
+  const orientation: "landscape" | "portrait" =
+    project._orientation === "portrait" || tpl?._orientation === "portrait"
+      ? "portrait"
+      : "landscape";
+
   return {
     recipientName,
     projectName: project._project_name,
+    projectDetails: project._details_project || "",
     trainingLocation: project._training_location || "",
     dateStart: project._date_start_training,
     dateEnd: project._date_end_training,
@@ -58,5 +64,6 @@ export async function buildCertificateDataForAssignment(
     signerPosition2: sig?._signature_self_sign_position_2 || null,
     signerPosition3: sig?._signature_self_sign_position_3 || null,
     verifyCode: assignment._verify_code || null,
+    orientation,
   };
 }

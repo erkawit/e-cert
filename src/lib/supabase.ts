@@ -235,6 +235,7 @@ export interface ProjectRow {
   _signature_id: string | null;
   _status_publish: string;
   _datetime_create: string;
+  _orientation?: string | null;
 }
 
 export interface CertTemplateRow {
@@ -246,6 +247,7 @@ export interface CertTemplateRow {
   _user_upload: string;
   _datetime_create: string;
   _use: string;
+  _orientation?: string | null;
 }
 
 export interface SignatureRow {

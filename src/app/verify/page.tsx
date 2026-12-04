@@ -89,25 +89,25 @@ function VerifyContent() {
   return (
     <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-10">
       {/* Header Card */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-6">
-        <div className="flex items-center gap-4 mb-5">
+      <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
+        <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex items-center gap-4">
           <img
             src="/logo.jpg"
             alt="โลโก้ระบบ e-Certificate"
-            className="w-16 h-16 rounded-full object-contain border border-slate-200 bg-white p-1 shrink-0"
+            className="w-14 h-14 rounded-full object-contain bg-white p-1 ring-2 ring-gdms-gold/70 shrink-0"
           />
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-6 h-6 text-emerald-600 shrink-0" />
+            <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <ShieldCheck className="w-6 h-6 text-gdms-goldSoft shrink-0" />
               ตรวจสอบความถูกต้องของใบประกาศนียบัตร
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-xs sm:text-sm text-gdms-goldSoft/90 mt-0.5">
               กรอกรหัสตัวเลข 16 หลักที่ปรากฏใต้บาร์โค้ดด้านหลังใบประกาศ หรือสแกน QR Code เพื่อยืนยันว่าเป็นเอกสารที่ออกจากระบบของหน่วยงานจริง
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
+        <form onSubmit={handleSubmit} className="p-6 flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <QrCode className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -121,7 +121,7 @@ function VerifyContent() {
           <button
             type="submit"
             disabled={loading || !normalizeVerifyCode(codeInput)}
-            className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+            className="px-6 py-3 bg-gdms-navy800 hover:bg-gdms-navy900 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-50 border-b-2 border-gdms-gold"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />

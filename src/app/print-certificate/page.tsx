@@ -180,24 +180,24 @@ export default function PrintCertificatePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar mode="public" />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8 sm:py-10">
         {/* Search Hero Card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 mb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
+          <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <img
                 src="/logo.jpg"
                 alt="โลโก้ระบบ e-Certificate"
-                className="w-14 h-14 rounded-full object-contain border border-slate-200 bg-white p-1 shrink-0"
+                className="w-14 h-14 rounded-full object-contain bg-white p-1 ring-2 ring-gdms-gold/70 shrink-0"
               />
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+                <h1 className="text-lg sm:text-xl font-bold text-white">
                   ค้นหาและพิมพ์หนังสือรับรองการอบรม (e-Certificate)
                 </h1>
-                <p className="text-sm text-slate-500 mt-0.5">
+                <p className="text-xs sm:text-sm text-gdms-goldSoft/90 mt-0.5">
                   พิมพ์ชื่อ นามสกุล หน่วยงาน หรือเลือกโครงการอบรม เพื่อดาวน์โหลดใบประกาศพร้อม QR Code และบาร์โค้ดยืนยันความถูกต้อง
                 </p>
               </div>
@@ -205,14 +205,14 @@ export default function PrintCertificatePage() {
 
             <Link
               href="/verify"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-semibold transition shrink-0 self-start sm:self-center"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gdms-gold hover:bg-[#a38232] text-white text-xs sm:text-sm font-semibold transition shrink-0 self-start sm:self-center shadow-xs"
             >
               <ShieldCheck className="w-4 h-4" />
               ตรวจสอบใบประกาศ
             </Link>
           </div>
 
-          <form onSubmit={handleSearch} className="space-y-3">
+          <form onSubmit={handleSearch} className="p-6 space-y-3">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -227,7 +227,7 @@ export default function PrintCertificatePage() {
               <button
                 type="submit"
                 disabled={searching || (!query.trim() && !selectedProjectId)}
-                className="px-7 py-3 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                className="px-7 py-3 bg-gdms-navy800 hover:bg-gdms-navy900 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-50 border-b-2 border-gdms-gold"
               >
                 {searching ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

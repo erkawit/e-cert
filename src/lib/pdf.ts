@@ -5,9 +5,12 @@ import JsBarcode from "jsbarcode";
 import { formatThaiDate, toThaiDigits } from "./thai";
 import { formatVerifyCode, normalizeVerifyCode } from "./verifyCode";
 
+export type CertOrientation = "landscape" | "portrait";
+
 export interface CertificateRenderData {
   recipientName: string;
   projectName: string;
+  projectDetails?: string;
   trainingLocation: string;
   dateStart: string | null;
   dateEnd: string | null;
@@ -19,6 +22,7 @@ export interface CertificateRenderData {
   signerPosition2?: string | null;
   signerPosition3?: string | null;
   verifyCode?: string | null;
+  orientation?: CertOrientation;
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array | null> {
@@ -50,7 +54,7 @@ async function generateQrPngBytes(url: string): Promise<Uint8Array | null> {
       margin: 1,
       errorCorrectionLevel: "M",
       color: {
-        dark: "#0f172a",
+        dark: "#0b2a5b",
         light: "#ffffff",
       },
     });
@@ -71,7 +75,7 @@ function generateBarcodePngBytes(code: string): Uint8Array | null {
       displayValue: false,
       margin: 6,
       background: "#ffffff",
-      lineColor: "#0f172a",
+      lineColor: "#0b2a5b",
     });
     const dataUrl = canvas.toDataURL("image/png");
     return dataUrlToBytes(dataUrl);
@@ -83,7 +87,6 @@ function generateBarcodePngBytes(code: string): Uint8Array | null {
 async function embedImageSafe(pdfDoc: PDFDocument, url: string) {
   const bytes = await fetchBytes(url);
   if (!bytes) return null;
-  // Detect PNG vs JPEG by magic bytes
   const isPng =
     bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
   try {
@@ -101,7 +104,7 @@ async function embedImageSafe(pdfDoc: PDFDocument, url: string) {
  * Fits an image proportionally inside a bounding box (maxWidth x maxHeight)
  * without any stretching or aspect-ratio distortion.
  */
-function fitAspectRatio(
+export function fitAspectRatio(
   origWidth: number,
   origHeight: number,
   maxWidth: number,
@@ -117,31 +120,49 @@ function fitAspectRatio(
   };
 }
 
-function drawCenteredText(
-  page: ReturnType<PDFDocument["addPage"]>,
+function wrapTextLines(
   text: string,
-  y: number,
   font: Awaited<ReturnType<PDFDocument["embedFont"]>>,
   size: number,
-  maxWidth = 760
-) {
-  if (!text) return;
-  const { width } = page.getSize();
-  const words = text.split(" ");
+  maxWidth: number
+): string[] {
+  if (!text) return [];
+  const paragraphs = text.split(/\r?\n/);
   const lines: string[] = [];
-  let current = "";
-  for (const w of words) {
-    const test = current ? `${current} ${w}` : w;
-    if (font.widthOfTextAtSize(test, size) <= maxWidth) {
-      current = test;
-    } else {
-      if (current) lines.push(current);
-      current = w;
-    }
-  }
-  if (current) lines.push(current);
 
-  let currY = y;
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    let current = "";
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (font.widthOfTextAtSize(test, size) <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  return lines;
+}
+
+function drawCenteredBlock(
+  page: ReturnType<PDFDocument["addPage"]>,
+  text: string,
+  startY: number,
+  font: Awaited<ReturnType<PDFDocument["embedFont"]>>,
+  size: number,
+  maxWidth: number,
+  color = rgb(0.11, 0.14, 0.2),
+  lineHeightRatio = 1.22
+): number {
+  if (!text) return startY;
+  const { width } = page.getSize();
+  const lines = wrapTextLines(text, font, size, maxWidth);
+  let currY = startY;
   for (const line of lines) {
     const textWidth = font.widthOfTextAtSize(line, size);
     page.drawText(line, {
@@ -149,10 +170,11 @@ function drawCenteredText(
       y: currY,
       size,
       font,
-      color: rgb(0.08, 0.08, 0.08),
+      color,
     });
-    currY -= size * 1.15;
+    currY -= size * lineHeightRatio;
   }
+  return currY;
 }
 
 export async function generateCertificatePdfBytes(
@@ -173,7 +195,6 @@ export async function generateCertificatePdfBytes(
   const fontRegular = await pdfDoc.embedFont(regularBytes);
   const fontBold = await pdfDoc.embedFont(boldBytes);
 
-  // Cache embedded images by URL so batch printing is fast
   const imageCache = new Map<string, Awaited<ReturnType<typeof embedImageSafe>>>();
   const getImage = async (url: string) => {
     if (!url) return null;
@@ -183,20 +204,26 @@ export async function generateCertificatePdfBytes(
     return img;
   };
 
-  // Preload official logo for back-page verification header
   const logoImg = await getImage("/logo.jpg");
 
-  // A4 Landscape: 841.89 x 595.28 pt
-  const pageWidth = 841.89;
-  const pageHeight = 595.28;
   const siteOrigin =
     typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
       : "";
 
+  const navyInk = rgb(0.043, 0.165, 0.357); // #0b2a5b
+  const darkInk = rgb(0.11, 0.14, 0.2);     // #1d2433
+  const goldLine = rgb(0.722, 0.588, 0.243); // #b8963e
+
   for (const item of items) {
+    const isPortrait = item.orientation === "portrait";
+    // A4 Landscape: 841.89 x 595.28 pt | A4 Portrait: 595.28 x 841.89 pt
+    const pageWidth = isPortrait ? 595.28 : 841.89;
+    const pageHeight = isPortrait ? 841.89 : 595.28;
+    const contentMaxW = isPortrait ? 475 : 700;
+
     // =========================================================================
-    // PAGE 1: FRONT OF CERTIFICATE
+    // PAGE 1: FRONT OF CERTIFICATE (Formal Judicial Layout)
     // =========================================================================
     const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
@@ -211,69 +238,174 @@ export async function generateCertificatePdfBytes(
       });
     }
 
-    // 2. Recipient Name
-    drawCenteredText(page, item.recipientName, 365, fontBold, 34, 720);
+    // Subtle top-right reference code (like official judicial certificates)
+    const rawCode = normalizeVerifyCode(item.verifyCode);
+    if (rawCode) {
+      const refText = `เลขอ้างอิง ${formatVerifyCode(rawCode)}`;
+      const refW = fontRegular.widthOfTextAtSize(refText, 11);
+      page.drawText(refText, {
+        x: pageWidth - refW - 22,
+        y: pageHeight - 22,
+        size: 11,
+        font: fontRegular,
+        color: rgb(0.35, 0.4, 0.48),
+      });
+    }
 
-    // 3. Project Name
-    drawCenteredText(page, toThaiDigits(item.projectName), 322, fontBold, 22, 740);
+    // 2. Recipient Name + Thin Gold Accent Divider (like Image 1 & 2)
+    const nameY = isPortrait ? 505 : 368;
+    const nameSize = isPortrait ? 32 : 34;
+    let nextY = drawCenteredBlock(
+      page,
+      item.recipientName,
+      nameY,
+      fontBold,
+      nameSize,
+      contentMaxW,
+      navyInk,
+      1.12
+    );
+
+    // Subtle gold divider line under recipient name
+    const divW = isPortrait ? 320 : 420;
+    const divY = nextY + 14;
+    page.drawLine({
+      start: { x: (pageWidth - divW) / 2, y: divY },
+      end: { x: (pageWidth + divW) / 2, y: divY },
+      thickness: 1.2,
+      color: goldLine,
+      opacity: 0.75,
+    });
+
+    // 3. "ได้ผ่านการอบรม" + Project Name + Details
+    nextY = divY - (isPortrait ? 28 : 22);
+    nextY = drawCenteredBlock(
+      page,
+      "ได้ผ่านการอบรม",
+      nextY,
+      fontRegular,
+      isPortrait ? 20 : 19,
+      contentMaxW,
+      darkInk,
+      1.15
+    );
+
+    nextY = drawCenteredBlock(
+      page,
+      toThaiDigits(item.projectName),
+      nextY - 2,
+      fontBold,
+      isPortrait ? 22 : 22,
+      contentMaxW,
+      navyInk,
+      1.18
+    );
+
+    if (item.projectDetails && item.projectDetails.trim()) {
+      nextY = drawCenteredBlock(
+        page,
+        toThaiDigits(item.projectDetails.trim()),
+        nextY - 2,
+        fontRegular,
+        isPortrait ? 18 : 18,
+        contentMaxW,
+        darkInk,
+        1.15
+      );
+    }
 
     // 4. Date & Hours
     const dStart = formatThaiDate(item.dateStart, false);
     const dEnd = item.dateEnd ? formatThaiDate(item.dateEnd, false) : "";
     const idpNum = Number(item.idpHours || 0);
-    const idpText = idpNum > 0 ? `จำนวน ${toThaiDigits(idpNum)} ชั่วโมง` : "";
-    const dateLine = dEnd
-      ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}${idpText ? "  " + idpText : ""}`
-      : `ในวันที่ ${dStart}${idpText ? "  " + idpText : ""}`;
-    drawCenteredText(page, dateLine, 286, fontBold, 20, 740);
+    const idpText = idpNum > 0 ? `(จำนวน ${toThaiDigits(idpNum)} ชั่วโมง)` : "";
+    const dateLine = dStart
+      ? dEnd
+        ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}${idpText ? "  " + idpText : ""}`
+        : `ในวันที่ ${dStart}${idpText ? "  " + idpText : ""}`
+      : idpText;
+
+    if (dateLine) {
+      nextY = drawCenteredBlock(
+        page,
+        dateLine,
+        nextY - 4,
+        fontBold,
+        isPortrait ? 19 : 19,
+        contentMaxW,
+        darkInk,
+        1.15
+      );
+    }
 
     // 5. Location
     if (item.trainingLocation) {
-      drawCenteredText(
+      nextY = drawCenteredBlock(
         page,
         toThaiDigits(item.trainingLocation),
-        255,
-        fontBold,
-        20,
-        740
+        nextY - 2,
+        fontRegular,
+        isPortrait ? 18 : 18,
+        contentMaxW,
+        darkInk,
+        1.15
       );
     }
 
     // 6. Issue Date
     const issueDate = formatThaiDate(item.dateStart, true);
     if (issueDate) {
-      drawCenteredText(page, `ให้ไว้ ณ วันที่ ${issueDate}`, 220, fontBold, 20, 740);
+      drawCenteredBlock(
+        page,
+        `ให้ไว้ ณ วันที่ ${issueDate}`,
+        Math.min(nextY - 6, isPortrait ? 292 : 222),
+        fontBold,
+        isPortrait ? 19 : 19,
+        contentMaxW,
+        darkInk,
+        1.15
+      );
     }
 
     // 7. Signature Image (aspect-ratio preserved, centered inside signature box)
+    const sigBoxBottomY = isPortrait ? 195 : 140;
+    const sigBoxMaxW = isPortrait ? 160 : 165;
+    const sigBoxMaxH = isPortrait ? 60 : 58;
     const sigImg = await getImage(item.signatureUrl);
     if (sigImg) {
-      const boxMaxW = 165;
-      const boxMaxH = 58;
-      const boxBottomY = 142;
-      const fitted = fitAspectRatio(sigImg.width, sigImg.height, boxMaxW, boxMaxH);
+      const fitted = fitAspectRatio(
+        sigImg.width,
+        sigImg.height,
+        sigBoxMaxW,
+        sigBoxMaxH
+      );
       page.drawImage(sigImg, {
         x: (pageWidth - fitted.width) / 2,
-        y: boxBottomY + (boxMaxH - fitted.height) / 2,
+        y: sigBoxBottomY + (sigBoxMaxH - fitted.height) / 2,
         width: fitted.width,
         height: fitted.height,
       });
     }
 
     // 8. Signer Name & Positions
-    drawCenteredText(page, item.signerName, 125, fontBold, 20, 700);
-    drawCenteredText(page, item.signerPosition1, 102, fontBold, 19, 700);
+    const signerBaseY = isPortrait ? 175 : 122;
+    const displaySignerName = item.signerName
+      ? item.signerName.startsWith("(")
+        ? item.signerName
+        : `(${item.signerName})`
+      : "";
+    drawCenteredBlock(page, displaySignerName, signerBaseY, fontBold, 19, contentMaxW, darkInk);
+    drawCenteredBlock(page, item.signerPosition1, signerBaseY - 22, fontRegular, 18, contentMaxW, darkInk);
     if (item.signerPosition2) {
-      drawCenteredText(page, item.signerPosition2, 82, fontBold, 19, 700);
+      drawCenteredBlock(page, item.signerPosition2, signerBaseY - 42, fontRegular, 18, contentMaxW, darkInk);
     }
     if (item.signerPosition3) {
-      drawCenteredText(page, item.signerPosition3, 62, fontBold, 19, 700);
+      drawCenteredBlock(page, item.signerPosition3, signerBaseY - 62, fontRegular, 18, contentMaxW, darkInk);
     }
 
     // =========================================================================
     // PAGE 2: BACK OF CERTIFICATE (Verification QR Code & Barcode at Bottom-Left)
     // =========================================================================
-    const rawCode = normalizeVerifyCode(item.verifyCode);
     if (rawCode) {
       const backPage = pdfDoc.addPage([pageWidth, pageHeight]);
       const formattedCode = formatVerifyCode(rawCode);
@@ -281,7 +413,7 @@ export async function generateCertificatePdfBytes(
         ? `${siteOrigin}/verify?code=${rawCode}`
         : `/verify?code=${rawCode}`;
 
-      // Subtle official double border frame on back page
+      // Official subtle border frame matching GDMS navy/gold
       backPage.drawRectangle({
         x: 20,
         y: 20,
@@ -291,48 +423,50 @@ export async function generateCertificatePdfBytes(
         borderWidth: 1,
       });
 
-      // Subtle centered agency logo & official document title on upper-middle back page
       if (logoImg) {
-        const logoFit = fitAspectRatio(logoImg.width, logoImg.height, 96, 96);
+        const logoFit = fitAspectRatio(logoImg.width, logoImg.height, 92, 92);
         backPage.drawImage(logoImg, {
           x: (pageWidth - logoFit.width) / 2,
-          y: pageHeight - 175,
+          y: pageHeight - 170,
           width: logoFit.width,
           height: logoFit.height,
-          opacity: 0.9,
+          opacity: 0.92,
         });
       }
 
-      drawCenteredText(
+      drawCenteredBlock(
         backPage,
         "เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)",
-        pageHeight - 205,
+        pageHeight - 200,
         fontBold,
         18,
-        680
+        contentMaxW,
+        navyInk
       );
-      drawCenteredText(
+      drawCenteredBlock(
         backPage,
         `ผู้ได้รับหนังสือรับรอง: ${item.recipientName}`,
-        pageHeight - 232,
+        pageHeight - 228,
         fontRegular,
         16,
-        680
+        contentMaxW,
+        darkInk
       );
-      drawCenteredText(
+      drawCenteredBlock(
         backPage,
         `โครงการ: ${toThaiDigits(item.projectName)}`,
-        pageHeight - 256,
+        pageHeight - 252,
         fontRegular,
         15,
-        680
+        contentMaxW,
+        darkInk
       );
 
       // Verification Box at BOTTOM-LEFT CORNER of back page
-      const boxX = 36;
+      const boxX = 34;
       const boxY = 34;
-      const boxW = 365;
-      const boxH = 116;
+      const boxW = isPortrait ? 350 : 365;
+      const boxH = 114;
 
       backPage.drawRectangle({
         x: boxX,
@@ -340,12 +474,11 @@ export async function generateCertificatePdfBytes(
         width: boxW,
         height: boxH,
         color: rgb(0.99, 0.99, 1),
-        borderColor: rgb(0.15, 0.25, 0.42),
+        borderColor: navyInk,
         borderWidth: 1.2,
       });
 
-      // QR Code on left inside bottom-left box
-      const qrSize = 88;
+      const qrSize = 86;
       const qrX = boxX + 12;
       const qrY = boxY + (boxH - qrSize) / 2;
       const qrBytes = await generateQrPngBytes(verifyUrl);
@@ -359,7 +492,6 @@ export async function generateCertificatePdfBytes(
         });
       }
 
-      // Right side inside bottom-left box: Title + Barcode + Numeric Code + Instruction
       const rightX = qrX + qrSize + 12;
       const rightMaxW = boxW - (qrSize + 36);
 
@@ -368,7 +500,7 @@ export async function generateCertificatePdfBytes(
         y: boxY + boxH - 22,
         size: 13,
         font: fontBold,
-        color: rgb(0.06, 0.14, 0.28),
+        color: navyInk,
       });
 
       const barcodeBytes = generateBarcodePngBytes(rawCode);
@@ -388,15 +520,15 @@ export async function generateCertificatePdfBytes(
         y: boxY + 24,
         size: 13.5,
         font: fontBold,
-        color: rgb(0.08, 0.08, 0.08),
+        color: darkInk,
       });
 
       backPage.drawText("สแกน QR Code หรือกรอกรหัสบาร์โค้ดที่เมนู ตรวจสอบใบประกาศ", {
         x: rightX,
         y: boxY + 10,
-        size: 10.5,
+        size: 10,
         font: fontRegular,
-        color: rgb(0.35, 0.4, 0.48),
+        color: rgb(0.37, 0.42, 0.49),
       });
     }
   }
