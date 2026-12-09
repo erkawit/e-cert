@@ -24,7 +24,7 @@ import {
   downloadPdfFile,
 } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
-import { formatVerifyCode, normalizeVerifyCode } from "@/lib/verifyCode";
+import { formatVerifyCode } from "@/lib/verifyCode";
 import { checkPrintEligibility } from "@/lib/printEligibility";
 
 interface SearchResultItem {
@@ -42,6 +42,7 @@ export default function PrintCertificatePage() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState("");
 
   useEffect(() => {
     supabase
@@ -61,50 +62,31 @@ export default function PrintCertificatePage() {
 
     setSearching(true);
     setSearched(true);
+    setSearchError("");
     try {
-      const digitsOnly = normalizeVerifyCode(q);
-      let req = supabase
-        .from("_user_assign_project")
-        .select("*")
-        .order("id", { ascending: false })
-        .limit(120);
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (projId) params.set("projectId", String(projId));
 
-      if (projId) {
-        req = req.eq("_project_id", projId);
-      }
+      const res = await fetch(`/api/certificates/search?${params.toString()}`);
+      const json = (await res.json()) as {
+        items?: SearchResultItem[];
+        error?: { message: string } | null;
+      };
 
-      if (q) {
-        if (digitsOnly.length >= 10 && digitsOnly.length === q.replace(/[-\s]/g, "").length) {
-          req = req.eq("_verify_code", digitsOnly);
-        } else {
-          req = req.or(`_fname.ilike.%${q}%,_lname.ilike.%${q}%,_part.ilike.%${q}%`);
-        }
-      }
-
-      const { data: assignments } = await req;
-
-      if (!assignments || assignments.length === 0) {
+      if (!res.ok || json.error) {
+        setSearchError(json.error?.message || "ไม่สามารถค้นหาข้อมูลได้ในขณะนี้");
         setResults([]);
         return;
       }
 
-      const projectIds = Array.from(
-        new Set(assignments.map((a) => a._project_id))
+      setResults(json.items || []);
+    } catch (err) {
+      setSearchError(
+        "เกิดข้อผิดพลาดในการเชื่อมต่อ: " +
+          (err instanceof Error ? err.message : String(err))
       );
-      const { data: projects } = await supabase
-        .from("_project")
-        .select("*")
-        .in("id", projectIds);
-
-      const projMap = new Map<number, ProjectRow>();
-      (projects || []).forEach((p) => projMap.set(p.id, p as ProjectRow));
-
-      const merged: SearchResultItem[] = [];
-      for (const a of assignments as UserAssignProjectRow[]) {
-        const p = projMap.get(a._project_id);
-        if (p) merged.push({ assignment: a, project: p });
-      }
-      setResults(merged);
+      setResults([]);
     } finally {
       setSearching(false);
     }
@@ -294,9 +276,13 @@ export default function PrintCertificatePage() {
               )}
             </div>
 
-            {results.length === 0 ? (
+            {searchError ? (
+              <div className="p-8 text-center text-rose-700 bg-rose-50 text-sm font-medium">
+                {searchError}
+              </div>
+            ) : results.length === 0 ? (
               <div className="p-10 text-center text-slate-500 text-sm">
-                ไม่พบข้อมูลการอบรมสำหรับเงื่อนไขที่ค้นหา ลองพิมพ์เฉพาะชื่อจริงหรือนามสกุล หรือเลือกโครงการอบรมด้านบน
+                ไม่พบข้อมูลการอบรมสำหรับเงื่อนไขที่ค้นหา ลองพิมพ์ชื่อ นามสกุล ชื่อโครงการ หรือเลือกโครงการอบรมด้านบน
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
