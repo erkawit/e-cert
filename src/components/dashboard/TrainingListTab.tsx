@@ -15,6 +15,7 @@ import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { checkPrintEligibility } from "@/lib/printEligibility";
+import { checkJoinEligibility } from "@/lib/joinEligibility";
 import {
   swalLoading,
   swalClose,
@@ -73,6 +74,11 @@ export function TrainingListTab({ user }: Props) {
   }, [user.id]);
 
   const handleJoin = async (project: ProjectRow) => {
+    const joinElig = checkJoinEligibility(project);
+    if (!joinElig.canJoin) {
+      swalWarning("หมดเขตเข้าร่วมอบรม", joinElig.reason);
+      return;
+    }
     setBusyId(project.id);
     swalLoading("กำลังลงทะเบียนเข้าร่วมอบรม...", project._project_name);
     try {
@@ -233,6 +239,7 @@ export function TrainingListTab({ user }: Props) {
                 const joined = myAssignments.has(p.id);
                 const isBusy = busyId === p.id;
                 const elig = checkPrintEligibility(p);
+                const joinElig = checkJoinEligibility(p);
                 const canUserPrint = elig.canPrint;
                 return (
                   <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
@@ -240,8 +247,11 @@ export function TrainingListTab({ user }: Props) {
                     <td className="px-4 py-3">
                       <div className="font-medium text-gdms-ink">{p._project_name}</div>
                       <div className="text-xs text-gdms-muted">{p._training_location}</div>
-                      {!canUserPrint && (
+                      {joined && !canUserPrint && (
                         <div className="text-[11px] text-amber-700 font-medium mt-0.5">{elig.reason}</div>
+                      )}
+                      {!joined && !joinElig.canJoin && (
+                        <div className="text-[11px] text-slate-500 font-medium mt-0.5">{joinElig.reason}</div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
@@ -267,11 +277,12 @@ export function TrainingListTab({ user }: Props) {
                       ) : (
                         <button
                           onClick={() => handleJoin(p)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition disabled:opacity-60 border-b border-gdms-gold"
+                          disabled={isBusy || !joinElig.canJoin}
+                          title={!joinElig.canJoin ? joinElig.reason : "เข้าร่วมอบรม"}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed border-b border-gdms-gold"
                         >
                           {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5 text-gdms-goldSoft" />}
-                          เข้าร่วมอบรม
+                          {joinElig.canJoin ? "เข้าร่วมอบรม" : "หมดเขตเข้าร่วม"}
                         </button>
                       )}
 

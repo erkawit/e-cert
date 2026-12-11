@@ -670,8 +670,8 @@ export function MyProjectsTab({ user }: Props) {
                       onChange={(e) => setStatusPublish(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
                     >
-                      <option value="1">เผยแพร่ (เข้าร่วมได้ทั่วไป)</option>
-                      <option value="2">ไม่เผยแพร่</option>
+                      <option value="1">อนุญาตบุคคลภายนอกเข้าร่วมได้ (เผยแพร่)</option>
+                      <option value="2">เฉพาะเจ้าหน้าที่ในระบบ (ไม่เผยแพร่ภายนอก)</option>
                     </select>
                   </div>
                 </div>

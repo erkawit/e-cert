@@ -1,16 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, UserPlus, FileDown, Loader2, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Swal from "sweetalert2";
+import { Search, UserPlus, FileDown, Loader2, CheckCircle2, Lock, LogIn } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase, ProjectRow, LookupRow, UserAssignProjectRow } from "@/lib/supabase";
 import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { checkPrintEligibility } from "@/lib/printEligibility";
+import { checkJoinEligibility } from "@/lib/joinEligibility";
 import { swalLoading, swalClose, swalError, swalWarning, swalToast } from "@/lib/swal";
 
 export default function RequestAssignPage() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,31 +78,75 @@ export default function RequestAssignPage() {
       return;
     }
 
-    setSubmitting(true);
-    swalLoading("กำลังบันทึกการเข้าร่วมอบรม...", "กรุณารอสักครู่");
-    try {
-      const { data, error } = await supabase
-        .from("_user_assign_project")
-        .insert({
-          _project_id: selectedProject.id,
-          _user_id: "0",
-          _front_name: frontName,
-          _fname: fname.trim(),
-          _lname: lname.trim(),
-          _position: position,
-          _lposition: lposition,
-          _part: part,
-        })
-        .select()
-        .single();
+    const joinElig = checkJoinEligibility(selectedProject);
+    if (!joinElig.canJoin) {
+      swalWarning("หมดเขตเข้าร่วมอบรม", joinElig.reason);
+      return;
+    }
 
-      if (error) {
-        swalError("บันทึกไม่สำเร็จ", error.message);
+    setSubmitting(true);
+    swalLoading("กำลังตรวจสอบและบันทึกการเข้าร่วมอบรม...", "กรุณารอสักครู่");
+    try {
+      const res = await fetch("/api/public/join-project", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: selectedProject.id,
+          frontName,
+          fname: fname.trim(),
+          lname: lname.trim(),
+          position,
+          lposition,
+          part,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+        data?: UserAssignProjectRow;
+      };
+
+      if (!res.ok || !json.ok) {
+        if (json.code === "STAFF_MUST_LOGIN") {
+          const confirm = await Swal.fire({
+            icon: "warning",
+            title: "หน้านี้สำหรับบุคคลภายนอกเท่านั้น",
+            text: json.message,
+            showCancelButton: true,
+            confirmButtonText: "ไปหน้าเข้าสู่ระบบ",
+            cancelButtonText: "ปิด",
+            confirmButtonColor: "#0b2a5b",
+            cancelButtonColor: "#64748b",
+            iconColor: "#b8963e",
+            customClass: {
+              popup: "rounded-xl border border-[#dbe2ec] shadow-xl",
+              title: "!text-[#0b2a5b] !text-lg !font-bold",
+            },
+          });
+          if (confirm.isConfirmed) {
+            router.push("/");
+          }
+          return;
+        }
+
+        if (json.code === "REGISTRATION_CLOSED" || json.code === "EXTERNAL_NOT_ALLOWED") {
+          swalWarning("ไม่สามารถเข้าร่วมอบรมได้", json.message);
+          return;
+        }
+
+        swalError("บันทึกไม่สำเร็จ", json.message || "เกิดข้อผิดพลาดในการบันทึก");
         return;
       }
+
       swalClose();
       swalToast("success", "ลงทะเบียนเข้าร่วมอบรมเรียบร้อยแล้ว");
-      setCreatedAssignment(data as UserAssignProjectRow);
+      setCreatedAssignment(json.data as UserAssignProjectRow);
+    } catch (err) {
+      swalError(
+        "เชื่อมต่อไม่สำเร็จ",
+        err instanceof Error ? err.message : String(err)
+      );
     } finally {
       setSubmitting(false);
     }
@@ -130,19 +179,34 @@ export default function RequestAssignPage() {
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 sm:py-10">
         <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
-          <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex items-center gap-4">
-            <img
-              src="/logo.jpg"
-              alt="โลโก้ระบบ e-Certificate"
-              className="w-12 h-12 rounded-full object-contain bg-white p-1 ring-2 ring-gdms-gold/70 shrink-0"
-            />
-            <div>
-              <h1 className="text-lg sm:text-xl font-bold text-white">
-                ค้นหาและเข้าร่วมโครงการอบรม
-              </h1>
-              <p className="text-xs sm:text-sm text-gdms-goldSoft/90 mt-0.5">
-                เลือกโครงการที่เปิดเผยแพร่ เพื่อลงทะเบียนเข้าร่วมอบรมและรับหนังสือรับรอง
-              </p>
+          <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <img
+                src="/logo.jpg"
+                alt="โลโก้ระบบ e-Certificate"
+                className="w-12 h-12 rounded-full object-contain bg-white p-1 ring-2 ring-gdms-gold/70 shrink-0"
+              />
+              <div>
+                <h1 className="text-lg sm:text-xl font-bold text-white">
+                  ลงทะเบียนเข้าร่วมโครงการอบรม (สำหรับบุคคลภายนอก)
+                </h1>
+                <p className="text-xs sm:text-sm text-gdms-goldSoft/90 mt-0.5">
+                  เปิดรับลงทะเบียนไม่เกินวันที่ 30 กันยายน ของปีงบประมาณที่จัดอบรม
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition shrink-0 self-start sm:self-center border border-gdms-gold/50"
+            >
+              <LogIn className="w-4 h-4 text-gdms-goldSoft" />
+              เจ้าหน้าที่เข้าสู่ระบบที่นี่
+            </Link>
+          </div>
+
+          <div className="px-6 pt-4">
+            <div className="text-xs text-gdms-navy800 bg-gdms-navy50 border border-gdms-line rounded-lg px-3.5 py-2.5">
+              <strong>หมายเหตุ:</strong> หน้านี้สำหรับ <strong>บุคคลภายนอกเท่านั้น</strong> หากท่านเป็นเจ้าหน้าที่ของหน่วยงาน กรุณาเข้าสู่ระบบด้วยชื่อผู้ใช้งาน (Username) ก่อนกดเข้าร่วมอบรม
             </div>
           </div>
 
@@ -151,7 +215,7 @@ export default function RequestAssignPage() {
               e.preventDefault();
               loadPublishedProjects(query);
             }}
-            className="p-6 flex flex-col sm:flex-row gap-3"
+            className="p-6 pt-4 flex flex-col sm:flex-row gap-3"
           >
             <input
               type="text"
@@ -179,31 +243,59 @@ export default function RequestAssignPage() {
             <div className="p-8 text-center text-gdms-muted text-sm">ไม่พบโครงการอบรมที่เผยแพร่</div>
           ) : (
             <div className="divide-y divide-gdms-line/60">
-              {projects.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gdms-navy50/50 transition"
-                >
-                  <div>
-                    <h3 className="font-semibold text-gdms-navy800">{p._project_name}</h3>
-                    <p className="text-xs text-gdms-muted mt-1">
-                      สถานที่: {p._training_location || "-"} | วันที่:{" "}
-                      {formatThaiDate(p._date_start_training)} | ชั่วโมง IDP:{" "}
-                      {p._idp_count_hours || "0"} ชม.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setSelectedProject(p);
-                      setCreatedAssignment(null);
-                    }}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition border-b-2 border-gdms-gold"
+              {projects.map((p) => {
+                const joinElig = checkJoinEligibility(p);
+                return (
+                  <div
+                    key={p.id}
+                    className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gdms-navy50/50 transition"
                   >
-                    <UserPlus className="w-4 h-4 text-gdms-goldSoft" />
-                    เข้าร่วมอบรม
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <h3 className="font-semibold text-gdms-navy800">{p._project_name}</h3>
+                      <p className="text-xs text-gdms-muted mt-1">
+                        สถานที่: {p._training_location || "-"} | วันที่:{" "}
+                        {formatThaiDate(p._date_start_training)} | ชั่วโมง IDP:{" "}
+                        {p._idp_count_hours || "0"} ชม.
+                      </p>
+                      {!joinElig.canJoin ? (
+                        <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded mt-1.5">
+                          <Lock className="w-3 h-3" />
+                          {joinElig.reason}
+                        </div>
+                      ) : joinElig.deadlineText ? (
+                        <div className="text-[11px] text-emerald-700 mt-1">
+                          เปิดลงทะเบียนถึงวันที่ {joinElig.deadlineText}
+                        </div>
+                      ) : null}
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (!joinElig.canJoin) {
+                          swalWarning("หมดเขตเข้าร่วมอบรม", joinElig.reason);
+                          return;
+                        }
+                        setSelectedProject(p);
+                        setCreatedAssignment(null);
+                      }}
+                      disabled={!joinElig.canJoin}
+                      title={!joinElig.canJoin ? joinElig.reason : "ลงทะเบียนเข้าร่วมอบรม (บุคคลภายนอก)"}
+                      className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition border-b-2 border-gdms-gold disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      {joinElig.canJoin ? (
+                        <>
+                          <UserPlus className="w-4 h-4 text-gdms-goldSoft" />
+                          เข้าร่วมอบรม
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3.5 h-3.5" />
+                          หมดเขตเข้าร่วม
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
