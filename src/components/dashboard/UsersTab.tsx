@@ -11,6 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { supabase, UserRow, LookupRow } from "@/lib/supabase";
+import {
+  swalLoading,
+  swalClose,
+  swalSuccess,
+  swalError,
+  swalConfirm,
+  swalToast,
+} from "@/lib/swal";
 
 export function UsersTab() {
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -61,7 +69,17 @@ export function UsersTab() {
   const handleToggleStatus = async (u: UserRow) => {
     const currentlyAllowed = String(u._status ?? "1") !== "0";
     const nextStatus = currentlyAllowed ? "0" : "1";
+
+    const ok = await swalConfirm({
+      title: currentlyAllowed ? "ยืนยันการระงับผู้ใช้งาน?" : "ยืนยันการอนุญาตผู้ใช้งาน?",
+      text: `${u._fname} ${u._lname} (${u._user})`,
+      confirmText: currentlyAllowed ? "ไม่อนุญาต (ระงับ)" : "อนุญาตใช้งาน",
+      danger: currentlyAllowed,
+    });
+    if (!ok) return;
+
     setTogglingId(u.id);
+    swalLoading("กำลังอัปเดตสิทธิ์การใช้งาน...", "กรุณารอสักครู่");
     try {
       const { error } = await supabase
         .from("_user")
@@ -69,12 +87,17 @@ export function UsersTab() {
         .eq("id", u.id);
 
       if (error) {
-        alert("เปลี่ยนสถานะการใช้งานไม่สำเร็จ: " + error.message);
+        swalError("เปลี่ยนสถานะการใช้งานไม่สำเร็จ", error.message);
         return;
       }
 
       setUsers((prev) =>
         prev.map((row) => (row.id === u.id ? { ...row, _status: nextStatus } : row))
+      );
+      swalClose();
+      swalToast(
+        "success",
+        currentlyAllowed ? "ระงับการใช้งานผู้ใช้นี้แล้ว" : "อนุญาตการใช้งานผู้ใช้นี้แล้ว"
       );
     } finally {
       setTogglingId(null);
@@ -85,6 +108,7 @@ export function UsersTab() {
     e.preventDefault();
     if (!editingUser) return;
     setSaving(true);
+    swalLoading("กำลังบันทึกข้อมูลผู้ใช้งาน...", "กรุณารอสักครู่");
     try {
       const payload = {
         _user: editingUser._user?.trim() || "",
@@ -104,11 +128,12 @@ export function UsersTab() {
         : await supabase.from("_user").insert(payload);
 
       if (error) {
-        alert("บันทึกผู้ใช้งานไม่สำเร็จ: " + error.message);
+        swalError("บันทึกผู้ใช้งานไม่สำเร็จ", error.message);
         return;
       }
       setEditingUser(null);
       await loadData();
+      swalSuccess("บันทึกข้อมูลผู้ใช้งานเรียบร้อยแล้ว");
     } finally {
       setSaving(false);
     }

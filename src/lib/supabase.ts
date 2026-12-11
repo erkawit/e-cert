@@ -22,6 +22,17 @@ interface OrderClause {
   ascending?: boolean;
 }
 
+// In-memory TTL cache for static lookup tables to eliminate redundant round-trips
+const CACHEABLE_TABLES = new Set([
+  "_front_name",
+  "_position",
+  "_lposition",
+  "_part",
+  "_authentication_level",
+]);
+const queryCache = new Map<string, { expiresAt: number; response: DbResponse<any> }>();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
 class NeonQueryBuilder<T = any[]> implements PromiseLike<DbResponse<T>> {
   private table: string;
   private action: "select" | "insert" | "update" | "delete" = "select";
@@ -114,24 +125,50 @@ class NeonQueryBuilder<T = any[]> implements PromiseLike<DbResponse<T>> {
   }
 
   private async execute(): Promise<DbResponse<T>> {
+    const bodyObj = {
+      table: this.table,
+      action: this.action,
+      columns: this.columns,
+      payload: this.payload,
+      filters: this.filters,
+      order: this.orderList,
+      limit: this.limitCount,
+      returning: this.returningFlag,
+      single: this.singleFlag,
+      maybeSingle: this.maybeSingleFlag,
+    };
+
+    const isCacheableRead =
+      this.action === "select" && CACHEABLE_TABLES.has(this.table);
+    const cacheKey = isCacheableRead ? JSON.stringify(bodyObj) : "";
+
+    if (isCacheableRead) {
+      const hit = queryCache.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) {
+        return hit.response as DbResponse<T>;
+      }
+    } else if (CACHEABLE_TABLES.has(this.table)) {
+      // Invalidate cached entries for this lookup table on write
+      for (const k of Array.from(queryCache.keys())) {
+        if (k.includes(`"table":"${this.table}"`)) {
+          queryCache.delete(k);
+        }
+      }
+    }
+
     try {
       const res = await fetch("/api/db", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          table: this.table,
-          action: this.action,
-          columns: this.columns,
-          payload: this.payload,
-          filters: this.filters,
-          order: this.orderList,
-          limit: this.limitCount,
-          returning: this.returningFlag,
-          single: this.singleFlag,
-          maybeSingle: this.maybeSingleFlag,
-        }),
+        body: JSON.stringify(bodyObj),
       });
       const json = (await res.json()) as DbResponse<T>;
+      if (isCacheableRead && !json.error) {
+        queryCache.set(cacheKey, {
+          expiresAt: Date.now() + CACHE_TTL_MS,
+          response: json,
+        });
+      }
       return json;
     } catch (err) {
       return {

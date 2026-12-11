@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/neon";
 
+export const preferredRegion = "sin1";
+
 const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
   _authentication_level: new Set([
     "id",

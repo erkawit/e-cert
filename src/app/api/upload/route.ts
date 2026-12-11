@@ -3,6 +3,8 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import fs from "fs/promises";
 import path from "path";
 
+export const preferredRegion = "sin1";
+
 const ALLOWED_BUCKETS = new Set(["cert", "sign"]);
 
 function getS3Client(): S3Client | null {

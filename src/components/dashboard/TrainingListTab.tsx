@@ -15,6 +15,13 @@ import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { checkPrintEligibility } from "@/lib/printEligibility";
+import {
+  swalLoading,
+  swalClose,
+  swalSuccess,
+  swalError,
+  swalWarning,
+} from "@/lib/swal";
 
 interface Props {
   user: UserRow;
@@ -67,6 +74,7 @@ export function TrainingListTab({ user }: Props) {
 
   const handleJoin = async (project: ProjectRow) => {
     setBusyId(project.id);
+    swalLoading("กำลังลงทะเบียนเข้าร่วมอบรม...", project._project_name);
     try {
       const fn = frontNames.find((f) => String(f.id) === String(user._front_name))?._front_name || "";
       const pos = positions.find((p) => String(p.id) === String(user._position))?._position || "";
@@ -85,10 +93,11 @@ export function TrainingListTab({ user }: Props) {
       });
 
       if (error) {
-        alert("ไม่สามารถเข้าร่วมอบรมได้: " + error.message);
+        swalError("ไม่สามารถเข้าร่วมอบรมได้", error.message);
         return;
       }
       await loadData();
+      swalSuccess("เข้าร่วมอบรมสำเร็จ", `บันทึกข้อมูลการเข้าร่วม "${project._project_name}" เรียบร้อยแล้ว`);
     } finally {
       setBusyId(null);
     }
@@ -99,16 +108,18 @@ export function TrainingListTab({ user }: Props) {
     if (!assign) return;
     const elig = checkPrintEligibility(project);
     if (!elig.canPrint) {
-      alert(elig.reason);
+      swalWarning("ยังไม่ถึงกำหนดพิมพ์", elig.reason);
       return;
     }
     setBusyId(project.id);
+    swalLoading("กำลังสร้างใบประกาศนียบัตร PDF...", "กรุณารอสักครู่");
     try {
       const certData = await buildCertificateDataForAssignment(assign, project);
       const bytes = await generateCertificatePdfBytes([certData]);
+      swalClose();
       openPdfInNewTab(bytes, `cert-${project.id}-${user.id}.pdf`);
     } catch (err) {
-      alert("สร้าง PDF ไม่สำเร็จ: " + (err instanceof Error ? err.message : String(err)));
+      swalError("สร้าง PDF ไม่สำเร็จ", err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
     }
@@ -117,10 +128,11 @@ export function TrainingListTab({ user }: Props) {
   const handlePrintAllForProject = async (project: ProjectRow) => {
     const elig = checkPrintEligibility(project);
     if (!elig.canPrint) {
-      alert(elig.reason);
+      swalWarning("ยังไม่ถึงกำหนดพิมพ์", elig.reason);
       return;
     }
     setBusyId(project.id);
+    swalLoading("กำลังสร้างใบประกาศทั้งโครงการ...", "กรุณารอสักครู่");
     try {
       let query = supabase
         .from("_user_assign_project")
@@ -133,7 +145,7 @@ export function TrainingListTab({ user }: Props) {
 
       const { data: assigns } = await query;
       if (!assigns || assigns.length === 0) {
-        alert("ไม่พบผู้เข้าร่วมอบรมในเงื่อนไขที่เลือก");
+        swalWarning("ไม่พบข้อมูล", "ไม่พบผู้เข้าร่วมอบรมในเงื่อนไขที่เลือก");
         return;
       }
 
@@ -153,9 +165,10 @@ export function TrainingListTab({ user }: Props) {
       );
 
       const bytes = await generateCertificatePdfBytes(items);
+      swalClose();
       openPdfInNewTab(bytes, `cert-project-${project.id}.pdf`);
     } catch (err) {
-      alert("สร้าง PDF ไม่สำเร็จ: " + (err instanceof Error ? err.message : String(err)));
+      swalError("สร้าง PDF ไม่สำเร็จ", err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
     }

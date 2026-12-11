@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/lib/neon";
 
+export const preferredRegion = "sin1";
+
 export async function GET() {
   const hasDatabaseUrl = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
   const hasObjectStorage = Boolean(

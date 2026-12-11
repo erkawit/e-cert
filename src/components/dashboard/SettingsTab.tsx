@@ -28,6 +28,14 @@ import {
   ProcessedSignatureResult,
 } from "@/lib/removeBackground";
 import { CertOrientation } from "@/lib/pdf";
+import {
+  swalLoading,
+  swalClose,
+  swalSuccess,
+  swalError,
+  swalWarning,
+  swalToast,
+} from "@/lib/swal";
 
 type SettingSection =
   | "signature"
@@ -126,7 +134,10 @@ export function SettingsTab() {
       })
       .catch((err) => {
         if (!cancelled) {
-          alert("ไม่สามารถประมวลผลภาพลายเซ็นได้: " + (err instanceof Error ? err.message : String(err)));
+          swalError(
+            "ไม่สามารถประมวลผลภาพลายเซ็นได้",
+            err instanceof Error ? err.message : String(err)
+          );
         }
       })
       .finally(() => {
@@ -147,21 +158,20 @@ export function SettingsTab() {
 
   const handleSetDefaultSignature = async (targetId: number) => {
     setSettingDefaultId(targetId);
+    swalLoading("กำลังตั้งค่าลายเซ็นพื้นฐาน...", "กรุณารอสักครู่");
     try {
-      // Clear current default(s)
       await supabase
         .from("_signature")
         .update({ _signature_work_now: "0" })
         .eq("_signature_work_now", "1");
 
-      // Set selected signature as default
       const { error } = await supabase
         .from("_signature")
         .update({ _signature_work_now: "1", _signature_self_select: "1" })
         .eq("id", targetId);
 
       if (error) {
-        alert("ตั้งค่าลายเซ็นพื้นฐานไม่สำเร็จ: " + error.message);
+        swalError("ตั้งค่าลายเซ็นพื้นฐานไม่สำเร็จ", error.message);
         return;
       }
 
@@ -171,6 +181,8 @@ export function SettingsTab() {
           _signature_work_now: s.id === targetId ? "1" : "0",
         }))
       );
+      swalClose();
+      swalToast("success", "ตั้งเป็นลายเซ็นค่าพื้นฐานเรียบร้อยแล้ว");
     } finally {
       setSettingDefaultId(null);
     }
@@ -179,26 +191,30 @@ export function SettingsTab() {
   const handleAddLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newText.trim()) return;
+    swalLoading("กำลังเพิ่มข้อมูล...", "กรุณารอสักครู่");
     const table = `_${section}`;
     const col = `_${section}`;
     const { error } = await supabase
       .from(table)
       .insert({ [col]: newText.trim(), _use: "1" });
     if (error) {
-      alert("เพิ่มข้อมูลไม่สำเร็จ: " + error.message);
+      swalError("เพิ่มข้อมูลไม่สำเร็จ", error.message);
       return;
     }
     setNewText("");
-    loadSection(section);
+    await loadSection(section);
+    swalClose();
+    swalToast("success", "เพิ่มรายการเรียบร้อยแล้ว");
   };
 
   const handleAddSignature = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signName.trim() || !rawSignFile) {
-      alert("กรุณากรอกชื่อผู้ลงนามและเลือกไฟล์รูปลายเซ็น");
+      swalWarning("ข้อมูลไม่ครบถ้วน", "กรุณากรอกชื่อผู้ลงนามและเลือกไฟล์รูปลายเซ็น");
       return;
     }
     setUploadingSign(true);
+    swalLoading("กำลังอัปโหลดและบันทึกลายเซ็น...", "กรุณารอสักครู่");
     try {
       const fileToUpload = processedSign ? processedSign.file : rawSignFile;
       const ext = fileToUpload.name.split(".").pop() || "png";
@@ -208,7 +224,7 @@ export function SettingsTab() {
         .from("sign")
         .upload(fileName, fileToUpload, { upsert: true });
       if (upErr) {
-        alert("อัปโหลดรูปลายเซ็นไม่สำเร็จ: " + upErr.message);
+        swalError("อัปโหลดรูปลายเซ็นไม่สำเร็จ", upErr.message);
         return;
       }
       const { data: pubUrl } = supabase.storage.from("sign").getPublicUrl(fileName);
@@ -233,7 +249,7 @@ export function SettingsTab() {
       });
 
       if (error) {
-        alert("บันทึกลายเซ็นไม่สำเร็จ: " + error.message);
+        swalError("บันทึกลายเซ็นไม่สำเร็จ", error.message);
         return;
       }
 
@@ -244,6 +260,7 @@ export function SettingsTab() {
       setRawSignFile(null);
       setProcessedSign(null);
       await loadSection("signature");
+      swalSuccess("บันทึกลายเซ็นเรียบร้อยแล้ว");
     } finally {
       setUploadingSign(false);
     }
@@ -271,10 +288,11 @@ export function SettingsTab() {
   const handleAddTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tplName.trim() || !tplFile) {
-      alert("กรุณากรอกชื่อเทมเพลตและเลือกไฟล์รูปภาพ");
+      swalWarning("ข้อมูลไม่ครบถ้วน", "กรุณากรอกชื่อเทมเพลตและเลือกไฟล์รูปภาพ");
       return;
     }
     setUploadingTpl(true);
+    swalLoading("กำลังอัปโหลดแบบใบประกาศ...", "กรุณารอสักครู่");
     try {
       const ext = tplFile.name.split(".").pop() || "jpg";
       const fileName = `cert-${Date.now()}.${ext}`;
@@ -282,7 +300,7 @@ export function SettingsTab() {
         .from("cert")
         .upload(fileName, tplFile, { upsert: true });
       if (upErr) {
-        alert("อัปโหลดเทมเพลตไม่สำเร็จ: " + upErr.message);
+        swalError("อัปโหลดเทมเพลตไม่สำเร็จ", upErr.message);
         return;
       }
       const { data: pubUrl } = supabase.storage.from("cert").getPublicUrl(fileName);
@@ -298,12 +316,13 @@ export function SettingsTab() {
       });
 
       if (error) {
-        alert("บันทึกเทมเพลตไม่สำเร็จ: " + error.message);
+        swalError("บันทึกเทมเพลตไม่สำเร็จ", error.message);
         return;
       }
       setTplName("");
       handleSelectTplFile(null);
       await loadSection("template");
+      swalSuccess("อัปโหลดแบบใบประกาศเรียบร้อยแล้ว");
     } finally {
       setUploadingTpl(false);
     }

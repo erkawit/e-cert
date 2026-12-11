@@ -9,6 +9,7 @@ import { MyProjectsTab } from "@/components/dashboard/MyProjectsTab";
 import { UsersTab } from "@/components/dashboard/UsersTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import { ProfileTab } from "@/components/dashboard/ProfileTab";
+import { swalConfirm, swalToast } from "@/lib/swal";
 
 type TabType = "home" | "my-projects" | "users" | "settings" | "profile";
 
@@ -30,8 +31,17 @@ export default function HomePage() {
     }
   }, [router]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const ok = await swalConfirm({
+      title: "ยืนยันการออกจากระบบ?",
+      text: "คุณต้องการออกจากระบบจัดการ e-Certificate ใช่หรือไม่",
+      confirmText: "ออกจากระบบ",
+      cancelText: "ยกเลิก",
+      danger: true,
+    });
+    if (!ok) return;
     sessionStorage.removeItem("ecert_user");
+    swalToast("success", "ออกจากระบบเรียบร้อยแล้ว");
     router.replace("/");
   };
 

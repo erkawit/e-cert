@@ -26,6 +26,13 @@ import {
 import { formatThaiDate } from "@/lib/thai";
 import { formatVerifyCode } from "@/lib/verifyCode";
 import { checkPrintEligibility } from "@/lib/printEligibility";
+import {
+  swalLoading,
+  swalClose,
+  swalError,
+  swalWarning,
+  swalToast,
+} from "@/lib/swal";
 
 interface SearchResultItem {
   assignment: UserAssignProjectRow;
@@ -107,10 +114,11 @@ export default function PrintCertificatePage() {
   const handlePrint = async (item: SearchResultItem, mode: "open" | "download") => {
     const elig = checkPrintEligibility(item.project);
     if (!elig.canPrint) {
-      alert(elig.reason);
+      swalWarning("ยังไม่ถึงกำหนดพิมพ์", elig.reason);
       return;
     }
     setPrintingId(item.assignment.id);
+    swalLoading("กำลังสร้างใบประกาศนียบัตร PDF...", "กรุณารอสักครู่");
     try {
       const certData = await buildCertificateDataForAssignment(
         item.assignment,
@@ -118,15 +126,17 @@ export default function PrintCertificatePage() {
       );
       const bytes = await generateCertificatePdfBytes([certData]);
       const safeName = `e-cert-${item.assignment._verify_code || item.assignment.id}.pdf`;
+      swalClose();
       if (mode === "download") {
         downloadPdfFile(bytes, safeName);
+        swalToast("success", "ดาวน์โหลดไฟล์ PDF เรียบร้อยแล้ว");
       } else {
         openPdfInNewTab(bytes, safeName);
       }
     } catch (err) {
-      alert(
-        "ไม่สามารถสร้างไฟล์ PDF ได้: " +
-          (err instanceof Error ? err.message : String(err))
+      swalError(
+        "ไม่สามารถสร้างไฟล์ PDF ได้",
+        err instanceof Error ? err.message : String(err)
       );
     } finally {
       setPrintingId(null);
@@ -136,14 +146,18 @@ export default function PrintCertificatePage() {
   const handleBatchPrint = async () => {
     const printable = results.filter((r) => checkPrintEligibility(r.project).canPrint);
     if (printable.length === 0) {
-      alert("ยังไม่มีใบประกาศที่ถึงกำหนดเวลาพิมพ์ (พิมพ์ได้หลังเวลาสิ้นสุดการอบรมเป็นต้นไป)");
+      swalWarning(
+        "ยังไม่ถึงกำหนดพิมพ์",
+        "ยังไม่มีใบประกาศที่ถึงกำหนดเวลาพิมพ์ (พิมพ์ได้หลังเวลาสิ้นสุดการอบรมเป็นต้นไป)"
+      );
       return;
     }
     if (printable.length > 30) {
-      alert("กรุณากรองรายการให้ไม่เกิน 30 ใบต่อครั้งก่อนพิมพ์รวม");
+      swalWarning("จำนวนรายการมากเกินไป", "กรุณากรองรายการให้ไม่เกิน 30 ใบต่อครั้งก่อนพิมพ์รวม");
       return;
     }
     setBatchPrinting(true);
+    swalLoading(`กำลังสร้างไฟล์ PDF รวม (${printable.length} ใบ)...`, "กรุณารอสักครู่");
     try {
       const certs = await Promise.all(
         printable.map((item) =>
@@ -151,11 +165,12 @@ export default function PrintCertificatePage() {
         )
       );
       const bytes = await generateCertificatePdfBytes(certs);
+      swalClose();
       openPdfInNewTab(bytes, `e-cert-batch-${Date.now()}.pdf`);
     } catch (err) {
-      alert(
-        "ไม่สามารถสร้างไฟล์ PDF รวมได้: " +
-          (err instanceof Error ? err.message : String(err))
+      swalError(
+        "ไม่สามารถสร้างไฟล์ PDF รวมได้",
+        err instanceof Error ? err.message : String(err)
       );
     } finally {
       setBatchPrinting(false);
@@ -168,6 +183,7 @@ export default function PrintCertificatePage() {
     const formatted = formatVerifyCode(code);
     navigator.clipboard?.writeText(formatted);
     setCopiedId(item.assignment.id);
+    swalToast("success", `คัดลอกรหัส ${formatted} แล้ว`);
     setTimeout(() => setCopiedId(null), 2000);
   };
 

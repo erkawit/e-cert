@@ -32,6 +32,13 @@ import {
   parseLayoutConfig,
 } from "@/lib/certLayout";
 import { CertificateLivePreview } from "./CertificateLivePreview";
+import {
+  swalLoading,
+  swalClose,
+  swalSuccess,
+  swalError,
+  swalWarning,
+} from "@/lib/swal";
 
 interface Props {
   user: UserRow;
@@ -241,7 +248,10 @@ export function MyProjectsTab({ user }: Props) {
   const openEditModal = (p: ProjectRow) => {
     const canEdit = isAdmin || String(p._user_create) === String(user.id);
     if (!canEdit) {
-      alert("คุณไม่มีสิทธิ์แก้ไขโครงการนี้ (แก้ไขได้เฉพาะผู้สร้างโครงการหรือผู้ดูแลระบบ)");
+      swalWarning(
+        "ไม่มีสิทธิ์แก้ไข",
+        "แก้ไขได้เฉพาะผู้สร้างโครงการหรือผู้ดูแลระบบเท่านั้น"
+      );
       return;
     }
     setEditingProject(p);
@@ -280,6 +290,10 @@ export function MyProjectsTab({ user }: Props) {
     e.preventDefault();
     if (!projectName.trim()) return;
     setSaving(true);
+    swalLoading(
+      editingProject ? "กำลังบันทึกการแก้ไขโครงการ..." : "กำลังสร้างโครงการอบรมใหม่...",
+      "กรุณารอสักครู่"
+    );
     try {
       let finalTemplateId = templateId;
       let uploadedBackUrl: string | null = null;
@@ -292,7 +306,7 @@ export function MyProjectsTab({ user }: Props) {
           .upload(backFileName, newTplBackFile, { upsert: true });
 
         if (backErr) {
-          alert("อัปโหลดภาพด้านหลังไม่สำเร็จ: " + backErr.message);
+          swalError("อัปโหลดภาพด้านหลังไม่สำเร็จ", backErr.message);
           return;
         }
         const { data: backPubUrl } = supabase.storage
@@ -309,7 +323,7 @@ export function MyProjectsTab({ user }: Props) {
           .upload(fileName, newTplFile, { upsert: true });
 
         if (upErr) {
-          alert("อัปโหลดเทมเพลตไม่สำเร็จ: " + upErr.message);
+          swalError("อัปโหลดเทมเพลตไม่สำเร็จ", upErr.message);
           return;
         }
         const { data: pubUrl } = supabase.storage.from("cert").getPublicUrl(fileName);
@@ -329,7 +343,7 @@ export function MyProjectsTab({ user }: Props) {
           .single();
 
         if (tplErr) {
-          alert("บันทึกข้อมูลเทมเพลตไม่สำเร็จ: " + tplErr.message);
+          swalError("บันทึกข้อมูลเทมเพลตไม่สำเร็จ", tplErr.message);
           return;
         }
         finalTemplateId = String(tplInserted.id);
@@ -367,13 +381,14 @@ export function MyProjectsTab({ user }: Props) {
           });
 
       if (error) {
-        alert(
-          (editingProject ? "แก้ไขโครงการไม่สำเร็จ: " : "สร้างโครงการไม่สำเร็จ: ") +
-            error.message
+        swalError(
+          editingProject ? "แก้ไขโครงการไม่สำเร็จ" : "สร้างโครงการไม่สำเร็จ",
+          error.message
         );
         return;
       }
 
+      const wasEditing = Boolean(editingProject);
       setShowCreate(false);
       setEditingProject(null);
       setExistingBackImageUrl("");
@@ -384,6 +399,9 @@ export function MyProjectsTab({ user }: Props) {
       handleSelectNewTemplateBackFile(null);
       setNewTplName("");
       await loadData();
+      swalSuccess(
+        wasEditing ? "บันทึกการแก้ไขเรียบร้อยแล้ว" : "สร้างโครงการอบรมเรียบร้อยแล้ว"
+      );
     } finally {
       setSaving(false);
     }
@@ -402,20 +420,22 @@ export function MyProjectsTab({ user }: Props) {
   const handleGenerateParticipantsReportPdf = async () => {
     if (!viewingProject) return;
     if (participants.length === 0) {
-      alert("ยังไม่มีรายชื่อผู้เข้าร่วมอบรมสำหรับออกรายงาน");
+      swalWarning("ไม่พบข้อมูล", "ยังไม่มีรายชื่อผู้เข้าร่วมอบรมสำหรับออกรายงาน");
       return;
     }
     setGeneratingReport(true);
+    swalLoading("กำลังสร้างรายงานรายชื่อผู้เข้าร่วมอบรม PDF...", "กรุณารอสักครู่");
     try {
       const bytes = await generateParticipantsReportPdfBytes(
         viewingProject,
         participants
       );
+      swalClose();
       openPdfInNewTab(bytes, `participants-report-${viewingProject.id}.pdf`);
     } catch (err) {
-      alert(
-        "ไม่สามารถสร้างรายงาน PDF ได้: " +
-          (err instanceof Error ? err.message : String(err))
+      swalError(
+        "ไม่สามารถสร้างรายงาน PDF ได้",
+        err instanceof Error ? err.message : String(err)
       );
     } finally {
       setGeneratingReport(false);

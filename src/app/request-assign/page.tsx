@@ -8,6 +8,7 @@ import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { checkPrintEligibility } from "@/lib/printEligibility";
+import { swalLoading, swalClose, swalError, swalWarning, swalToast } from "@/lib/swal";
 
 export default function RequestAssignPage() {
   const [query, setQuery] = useState("");
@@ -68,11 +69,12 @@ export default function RequestAssignPage() {
   const handleSubmitJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProject || !fname.trim() || !lname.trim()) {
-      alert("กรุณากรอกชื่อและนามสกุลให้ครบถ้วน");
+      swalWarning("ข้อมูลไม่ครบถ้วน", "กรุณากรอกชื่อและนามสกุลให้ครบถ้วน");
       return;
     }
 
     setSubmitting(true);
+    swalLoading("กำลังบันทึกการเข้าร่วมอบรม...", "กรุณารอสักครู่");
     try {
       const { data, error } = await supabase
         .from("_user_assign_project")
@@ -90,9 +92,11 @@ export default function RequestAssignPage() {
         .single();
 
       if (error) {
-        alert("บันทึกไม่สำเร็จ: " + error.message);
+        swalError("บันทึกไม่สำเร็จ", error.message);
         return;
       }
+      swalClose();
+      swalToast("success", "ลงทะเบียนเข้าร่วมอบรมเรียบร้อยแล้ว");
       setCreatedAssignment(data as UserAssignProjectRow);
     } finally {
       setSubmitting(false);
@@ -103,15 +107,21 @@ export default function RequestAssignPage() {
     if (!createdAssignment || !selectedProject) return;
     const elig = checkPrintEligibility(selectedProject);
     if (!elig.canPrint) {
-      alert(elig.reason);
+      swalWarning("ยังไม่ถึงกำหนดพิมพ์", elig.reason);
       return;
     }
-    const certData = await buildCertificateDataForAssignment(
-      createdAssignment,
-      selectedProject
-    );
-    const bytes = await generateCertificatePdfBytes([certData]);
-    openPdfInNewTab(bytes, `certificate-${createdAssignment.id}.pdf`);
+    swalLoading("กำลังสร้างใบประกาศนียบัตร PDF...", "กรุณารอสักครู่");
+    try {
+      const certData = await buildCertificateDataForAssignment(
+        createdAssignment,
+        selectedProject
+      );
+      const bytes = await generateCertificatePdfBytes([certData]);
+      swalClose();
+      openPdfInNewTab(bytes, `certificate-${createdAssignment.id}.pdf`);
+    } catch (err) {
+      swalError("สร้างไฟล์ PDF ไม่สำเร็จ", err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (

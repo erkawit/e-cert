@@ -23,6 +23,7 @@ import {
   DraggableBlockKey,
   getDefaultLayout,
 } from "@/lib/certLayout";
+import { swalLoading, swalClose, swalError } from "@/lib/swal";
 
 export interface CertificateLivePreviewProps {
   orientation: CertOrientation;
@@ -186,6 +187,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
 
   const handleTestPdf = async () => {
     setTestingPdf(true);
+    swalLoading("กำลังสร้าง PDF ตัวอย่าง...", "กรุณารอสักครู่");
     try {
       const bytes = await generateCertificatePdfBytes([
         {
@@ -209,11 +211,12 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           layout,
         },
       ]);
+      swalClose();
       openPdfInNewTab(bytes, "preview-certificate.pdf");
     } catch (err) {
-      alert(
-        "ไม่สามารถสร้าง PDF ตัวอย่างได้: " +
-          (err instanceof Error ? err.message : String(err))
+      swalError(
+        "ไม่สามารถสร้าง PDF ตัวอย่างได้",
+        err instanceof Error ? err.message : String(err)
       );
     } finally {
       setTestingPdf(false);

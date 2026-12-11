@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/neon";
 import { formatVerifyCode, normalizeVerifyCode } from "@/lib/verifyCode";
 
+export const preferredRegion = "sin1";
+
 export async function GET(req: NextRequest) {
   try {
     const rawInput = req.nextUrl.searchParams.get("code") || "";

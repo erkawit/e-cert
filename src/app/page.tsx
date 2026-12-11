@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase, resolveAssetUrl, CertTemplateRow } from "@/lib/supabase";
+import { swalLoading, swalClose, swalError, swalWarning, swalToast } from "@/lib/swal";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -50,11 +51,14 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMsg("");
     if (!username.trim() || !password.trim()) {
-      setErrorMsg("กรุณากรอก Username และ Password ก่อนเข้าสู่ระบบ");
+      const msg = "กรุณากรอก Username และ Password ก่อนเข้าสู่ระบบ";
+      setErrorMsg(msg);
+      swalWarning("ข้อมูลไม่ครบถ้วน", msg);
       return;
     }
 
     setLoading(true);
+    swalLoading("กำลังตรวจสอบการเข้าสู่ระบบ...", "กรุณารอสักครู่");
     try {
       const { data: user, error } = await supabase
         .from("_user")
@@ -63,23 +67,33 @@ export default function LoginPage() {
         .maybeSingle();
 
       if (error) {
-        setErrorMsg("เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล: " + error.message);
+        const msg = "เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล: " + error.message;
+        setErrorMsg(msg);
+        swalError("เชื่อมต่อฐานข้อมูลไม่สำเร็จ", error.message);
         return;
       }
       if (!user) {
-        setErrorMsg("ไม่พบชื่อผู้ใช้งานในระบบ");
+        const msg = "ไม่พบชื่อผู้ใช้งานในระบบ";
+        setErrorMsg(msg);
+        swalError("เข้าสู่ระบบไม่สำเร็จ", msg);
         return;
       }
       if (user._pass !== password) {
-        setErrorMsg("รหัสผ่านไม่ถูกต้อง");
+        const msg = "รหัสผ่านไม่ถูกต้อง";
+        setErrorMsg(msg);
+        swalError("เข้าสู่ระบบไม่สำเร็จ", msg);
         return;
       }
       if (String(user._status ?? "1") === "0") {
-        setErrorMsg("บัญชีผู้ใช้งานนี้ถูกระงับหรือไม่ได้รับอนุญาตให้ใช้งานระบบ กรุณาติดต่อผู้ดูแลระบบ");
+        const msg = "บัญชีผู้ใช้งานนี้ถูกระงับหรือไม่ได้รับอนุญาตให้ใช้งานระบบ กรุณาติดต่อผู้ดูแลระบบ";
+        setErrorMsg(msg);
+        swalError("ไม่อนุญาตให้เข้าใช้งาน", msg);
         return;
       }
 
       sessionStorage.setItem("ecert_user", JSON.stringify(user));
+      swalClose();
+      swalToast("success", `ยินดีต้อนรับ ${user._fname} ${user._lname}`);
       router.push("/home");
     } finally {
       setLoading(false);

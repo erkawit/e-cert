@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { supabase, UserRow, LookupRow } from "@/lib/supabase";
+import { swalLoading, swalSuccess, swalError } from "@/lib/swal";
 
 interface Props {
   user: UserRow;
@@ -41,6 +42,7 @@ export function ProfileTab({ user, onUpdated }: Props) {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    swalLoading("กำลังบันทึกข้อมูลส่วนตัว...", "กรุณารอสักครู่");
     try {
       const { data, error } = await supabase
         .from("_user")
@@ -58,12 +60,12 @@ export function ProfileTab({ user, onUpdated }: Props) {
         .single();
 
       if (error) {
-        alert("บันทึกไม่สำเร็จ: " + error.message);
+        swalError("บันทึกไม่สำเร็จ", error.message);
         return;
       }
       sessionStorage.setItem("ecert_user", JSON.stringify(data));
       onUpdated(data as UserRow);
-      alert("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว");
+      swalSuccess("บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว");
     } finally {
       setSaving(false);
     }
