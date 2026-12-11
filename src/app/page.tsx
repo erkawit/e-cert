@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Swal from "sweetalert2";
 import {
   LogIn,
   Award,
@@ -11,6 +12,7 @@ import {
   FileDown,
   ShieldCheck,
   UserPlus,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { supabase, resolveAssetUrl, CertTemplateRow } from "@/lib/supabase";
@@ -84,6 +86,74 @@ export default function LoginPage() {
     }
   };
 
+  const handleOpenManual = () => {
+    const pdfUrl = "/manual/e-cert-user-manual.pdf";
+    const docxUrl = "/manual/e-cert-user-manual.docx";
+
+    Swal.fire({
+      title: "",
+      width: "min(96vw, 1020px)",
+      padding: 0,
+      showConfirmButton: false,
+      showCloseButton: true,
+      background: "#ffffff",
+      customClass: {
+        popup: "rounded-xl overflow-hidden border-2 border-[#b8963e] shadow-2xl",
+        closeButton: "!text-white hover:!text-[#d8c38a] !top-3 !right-3",
+      },
+      html: `
+        <div style="text-align:left; font-family: 'Sarabun', Tahoma, sans-serif;">
+          <div style="background:#0b2a5b; color:#ffffff; padding:14px 48px 14px 20px; border-bottom:3px solid #b8963e; display:flex; align-items:center; gap:12px;">
+            <img src="/logo.jpg" alt="logo" style="width:38px; height:38px; border-radius:9999px; background:#fff; padding:2px; object-fit:contain; border:1.5px solid #d8c38a;" />
+            <div>
+              <div style="font-size:17px; font-weight:700; line-height:1.25;">คู่มือการใช้งานระบบ e-Certificate (สำหรับผู้ใช้งานทั่วไป)</div>
+              <div style="font-size:12px; color:#d8c38a;">กดปุ่ม &ldquo;เปิดแบบเต็มหน้าจอ&rdquo; ด้านล่างเพื่ออ่านเต็มจอหรือดาวน์โหลดเก็บไว้</div>
+            </div>
+          </div>
+
+          <div style="background:#f3f6fb; padding:12px;">
+            <iframe
+              src="${pdfUrl}#view=FitH"
+              title="คู่มือการใช้งานระบบ e-Certificate"
+              style="width:100%; height:68vh; min-height:420px; border:1px solid #dbe2ec; border-radius:8px; background:#ffffff;"
+            ></iframe>
+          </div>
+
+          <div style="padding:12px 18px; background:#ffffff; border-top:1px solid #dbe2ec; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <a
+                href="${pdfUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:8px; background:#0b2a5b; color:#ffffff; font-size:13px; font-weight:600; text-decoration:none; border-bottom:2px solid #b8963e;"
+              >
+                ⛶ เปิดแบบเต็มหน้าจอ / ดาวน์โหลด PDF
+              </a>
+              <a
+                href="${docxUrl}"
+                download="e-cert-user-manual.docx"
+                style="display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:8px; background:#f3f6fb; color:#0b2a5b; font-size:13px; font-weight:600; text-decoration:none; border:1px solid #dbe2ec;"
+              >
+                📄 ดาวน์โหลดไฟล์ Word (.docx)
+              </a>
+            </div>
+            <button
+              type="button"
+              onclick="window.dispatchEvent(new CustomEvent('ecert-close-swal'))"
+              style="padding:8px 16px; border-radius:8px; background:#e2e8f0; color:#1d2433; font-size:13px; font-weight:600; border:none; cursor:pointer;"
+            >
+              ปิดหน้าต่าง
+            </button>
+          </div>
+        </div>
+      `,
+      didOpen: () => {
+        const closeHandler = () => Swal.close();
+        window.addEventListener("ecert-close-swal", closeHandler, { once: true });
+      },
+    });
+  };
+
   const currentTpl = templates[slideIdx];
   const previewUrl = currentTpl
     ? resolveAssetUrl(currentTpl._cert_template_path_file, currentTpl._cert_template_real_name)
@@ -129,6 +199,14 @@ export default function LoginPage() {
               <UserPlus className="w-4 h-4 text-gdms-navy700" />
               ลงทะเบียนเข้าร่วมอบรม
             </Link>
+            <button
+              type="button"
+              onClick={handleOpenManual}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-gdms-gold hover:bg-[#a38232] text-white font-semibold text-sm shadow-sm transition"
+            >
+              <BookOpen className="w-4 h-4" />
+              คู่มือการใช้งานระบบ
+            </button>
           </div>
         </div>
 
