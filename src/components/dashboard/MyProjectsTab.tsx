@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Pencil,
   FileDown,
+  Printer,
 } from "lucide-react";
 import {
   supabase,
@@ -22,9 +23,15 @@ import {
   CertTemplateRow,
   SignatureRow,
   UserAssignProjectRow,
+  LookupRow,
 } from "@/lib/supabase";
 import { formatThaiDate } from "@/lib/thai";
-import { CertOrientation, openPdfInNewTab } from "@/lib/pdf";
+import {
+  CertOrientation,
+  generateCertificatePdfBytes,
+  openPdfInNewTab,
+} from "@/lib/pdf";
+import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateParticipantsReportPdfBytes } from "@/lib/participantsReportPdf";
 import {
   CertificateLayoutConfig,
@@ -88,6 +95,7 @@ export function MyProjectsTab({ user }: Props) {
   const [viewingProject, setViewingProject] = useState<ProjectRow | null>(null);
   const [participants, setParticipants] = useState<UserAssignProjectRow[]>([]);
   const [generatingReport, setGeneratingReport] = useState(false);
+  const [printingSampleId, setPrintingSampleId] = useState<number | null>(null);
 
   const isAdmin = String(user._authentication_level) === "1";
 
@@ -407,6 +415,69 @@ export function MyProjectsTab({ user }: Props) {
     }
   };
 
+  const handlePrintSampleCertificate = async (p: ProjectRow) => {
+    setPrintingSampleId(p.id);
+    swalLoading("กำลังสร้างตัวอย่างใบประกาศ PDF...", "กรุณารอสักครู่");
+    try {
+      // Resolve project creator's full name (with front name prefix)
+      let creatorUser: UserRow = user;
+      if (p._user_create && String(p._user_create) !== String(user.id)) {
+        const { data: foundCreator } = await supabase
+          .from("_user")
+          .select("*")
+          .eq("id", Number(p._user_create))
+          .maybeSingle();
+        if (foundCreator) {
+          creatorUser = foundCreator as UserRow;
+        }
+      }
+
+      const { data: fnList } = await supabase.from("_front_name").select("*");
+      const frontNameStr =
+        ((fnList as LookupRow[]) || []).find(
+          (f) => String(f.id) === String(creatorUser._front_name)
+        )?._front_name || "";
+
+      const sampleAssignment: UserAssignProjectRow = {
+        id: 0,
+        _project_id: p.id,
+        _user_id: String(creatorUser.id),
+        _front_name: frontNameStr,
+        _fname: creatorUser._fname,
+        _lname: creatorUser._lname,
+        _position: null,
+        _lposition: null,
+        _part: null,
+        _datetime_assign: new Date().toISOString(),
+        _verify_code: "2569000000000000",
+      };
+
+      const tplMap = new Map<number, CertTemplateRow>();
+      templates.forEach((t) => tplMap.set(t.id, t));
+      const sigMap = new Map<number, SignatureRow>();
+      signatures.forEach((s) => sigMap.set(s.id, s));
+
+      const certData = await buildCertificateDataForAssignment(
+        sampleAssignment,
+        p,
+        tplMap,
+        sigMap
+      );
+      certData.watermarkText = "ตัวอย่าง";
+
+      const bytes = await generateCertificatePdfBytes([certData]);
+      swalClose();
+      openPdfInNewTab(bytes, `sample-cert-project-${p.id}.pdf`);
+    } catch (err) {
+      swalError(
+        "ไม่สามารถสร้างตัวอย่างใบประกาศได้",
+        err instanceof Error ? err.message : String(err)
+      );
+    } finally {
+      setPrintingSampleId(null);
+    }
+  };
+
   const handleViewParticipants = async (p: ProjectRow) => {
     setViewingProject(p);
     const { data } = await supabase
@@ -519,6 +590,19 @@ export function MyProjectsTab({ user }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                    <button
+                      onClick={() => handlePrintSampleCertificate(p)}
+                      disabled={printingSampleId === p.id}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-gdms-gold hover:bg-[#a38232] text-white rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                      title="พิมพ์ตัวอย่างใบประกาศพร้อมลายน้ำ ตัวอย่าง โดยใช้ชื่อผู้สร้างโครงการ"
+                    >
+                      {printingSampleId === p.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Printer className="w-3.5 h-3.5" />
+                      )}
+                      พิมพ์ตัวอย่างใบประกาศ
+                    </button>
                     {canEdit && (
                       <button
                         onClick={() => openEditModal(p)}

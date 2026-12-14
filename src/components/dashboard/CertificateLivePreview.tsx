@@ -209,6 +209,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           verifyCode: "2569000100001999",
           orientation: props.orientation,
           layout,
+          watermarkText: "ตัวอย่าง",
         },
       ]);
       swalClose();

@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from "pdf-lib";
+import { PDFDocument, rgb, degrees } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import QRCode from "qrcode";
 import JsBarcode from "jsbarcode";
@@ -27,6 +27,7 @@ export interface CertificateRenderData {
   verifyCode?: string | null;
   orientation?: CertOrientation;
   layout?: CertificateLayoutConfig | null;
+  watermarkText?: string | null;
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array | null> {
@@ -219,6 +220,34 @@ export async function generateCertificatePdfBytes(
 
   const navyInk = rgb(0.043, 0.165, 0.357); // #0b2a5b
   const darkInk = rgb(0.11, 0.14, 0.2);     // #1d2433
+
+  const drawDiagonalWatermark = (
+    targetPage: ReturnType<PDFDocument["addPage"]>,
+    text: string,
+    isPortraitPage: boolean
+  ) => {
+    const { width: pw, height: ph } = targetPage.getSize();
+    const angleDeg = isPortraitPage ? 45 : 32;
+    const rad = (angleDeg * Math.PI) / 180;
+    const wmSize = isPortraitPage ? 115 : 135;
+    const textW = fontBold.widthOfTextAtSize(text, wmSize);
+    const textH = wmSize * 0.65;
+    const cx = pw / 2;
+    const cy = ph / 2;
+    // Exact center compensation for counter-clockwise rotation (bottom-left -> top-right)
+    const x = cx - (textW / 2) * Math.cos(rad) + (textH / 2) * Math.sin(rad);
+    const y = cy - (textW / 2) * Math.sin(rad) - (textH / 2) * Math.cos(rad);
+
+    targetPage.drawText(text, {
+      x,
+      y,
+      size: wmSize,
+      font: fontBold,
+      color: rgb(0.75, 0.12, 0.12),
+      opacity: 0.22,
+      rotate: degrees(angleDeg),
+    });
+  };
 
   for (const item of items) {
     const isPortrait = item.orientation === "portrait";
@@ -434,6 +463,11 @@ export async function generateCertificatePdfBytes(
       );
     }
 
+    // Optional Diagonal Watermark on Front Page (bottom-left to top-right)
+    if (item.watermarkText) {
+      drawDiagonalWatermark(page, item.watermarkText, isPortrait);
+    }
+
     // =========================================================================
     // PAGE 2: BACK OF CERTIFICATE (Custom Back Image OR System-Generated + Bottom-Left QR/Barcode)
     // =========================================================================
@@ -575,6 +609,10 @@ export async function generateCertificatePdfBytes(
           font: fontRegular,
           color: rgb(0.37, 0.42, 0.49),
         });
+      }
+
+      if (item.watermarkText) {
+        drawDiagonalWatermark(backPage, item.watermarkText, isPortrait);
       }
     }
   }
