@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Swal from "sweetalert2";
+import QRCode from "qrcode";
 import {
   Plus,
   Users,
@@ -14,6 +16,7 @@ import {
   Pencil,
   FileDown,
   Printer,
+  Share2,
 } from "lucide-react";
 import {
   supabase,
@@ -45,6 +48,7 @@ import {
   swalSuccess,
   swalError,
   swalWarning,
+  swalToast,
 } from "@/lib/swal";
 
 interface Props {
@@ -415,6 +419,79 @@ export function MyProjectsTab({ user }: Props) {
     }
   };
 
+  const handleShareJoinLink = async (p: ProjectRow) => {
+    const shareUrl = `${window.location.origin}/quick-join?project=${p.id}`;
+    let qrDataUrl = "";
+    try {
+      qrDataUrl = await QRCode.toDataURL(shareUrl, {
+        width: 240,
+        margin: 1,
+        color: { dark: "#0b2a5b", light: "#ffffff" },
+      });
+    } catch {
+      qrDataUrl = "";
+    }
+
+    Swal.fire({
+      title: "",
+      width: "min(94vw, 540px)",
+      padding: 0,
+      showConfirmButton: false,
+      showCloseButton: true,
+      background: "#ffffff",
+      customClass: {
+        popup: "rounded-xl overflow-hidden border-2 border-[#b8963e] shadow-2xl",
+        closeButton: "!text-white hover:!text-[#d8c38a] !top-3 !right-3",
+      },
+      html: `
+        <div style="text-align:left; font-family:'Sarabun', Tahoma, sans-serif;">
+          <div style="background:#0b2a5b; color:#fff; padding:14px 44px 14px 20px; border-bottom:3px solid #b8963e;">
+            <div style="font-size:16px; font-weight:700;">ลิงก์เข้าร่วมอบรมภายในหน่วยงาน (ไม่ต้องล็อกอิน)</div>
+            <div style="font-size:12px; color:#d8c38a; margin-top:2px;">${p._project_name.replace(/</g, "&lt;")}</div>
+          </div>
+
+          <div style="padding:18px; text-align:center;">
+            ${
+              qrDataUrl
+                ? `<img src="${qrDataUrl}" alt="QR Code" style="width:180px; height:180px; margin:0 auto 12px; border:1px solid #dbe2ec; border-radius:10px; padding:6px; background:#fff;" />`
+                : ""
+            }
+            <div style="font-size:12px; color:#5f6b7d; margin-bottom:10px;">
+              แชร์ลิงก์หรือ QR Code นี้ให้เจ้าหน้าที่ในหน่วยงาน เพื่อให้ค้นหาชื่อตนเองและกดเข้าร่วมอบรมได้ทันที
+            </div>
+            <div style="background:#f3f6fb; border:1px solid #dbe2ec; border-radius:8px; padding:10px 12px; font-family:monospace; font-size:12px; color:#0b2a5b; word-break:break-all; text-align:left;">
+              ${shareUrl}
+            </div>
+            <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:14px;">
+              <button
+                type="button"
+                id="ecert-copy-share-link"
+                style="padding:9px 18px; border-radius:8px; background:#0b2a5b; color:#fff; font-size:13px; font-weight:600; border:none; border-bottom:2px solid #b8963e; cursor:pointer;"
+              >
+                คัดลอกลิงก์
+              </button>
+              <a
+                href="${shareUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="padding:9px 16px; border-radius:8px; background:#f3f6fb; color:#0b2a5b; font-size:13px; font-weight:600; text-decoration:none; border:1px solid #dbe2ec;"
+              >
+                เปิดหน้าลิงก์
+              </a>
+            </div>
+          </div>
+        </div>
+      `,
+      didOpen: () => {
+        const copyBtn = document.getElementById("ecert-copy-share-link");
+        copyBtn?.addEventListener("click", () => {
+          navigator.clipboard?.writeText(shareUrl);
+          swalToast("success", "คัดลอกลิงก์เข้าร่วมอบรมเรียบร้อยแล้ว");
+        });
+      },
+    });
+  };
+
   const handlePrintSampleCertificate = async (p: ProjectRow) => {
     setPrintingSampleId(p.id);
     swalLoading("กำลังสร้างตัวอย่างใบประกาศ PDF...", "กรุณารอสักครู่");
@@ -590,6 +667,16 @@ export function MyProjectsTab({ user }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                    {canEdit && (
+                      <button
+                        onClick={() => handleShareJoinLink(p)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition"
+                        title="สร้างลิงก์และ QR Code สำหรับแชร์ให้เจ้าหน้าที่ภายในหน่วยงานกดเข้าร่วมอบรมโดยไม่ต้องล็อกอิน"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        สร้างลิงก์เข้าร่วม
+                      </button>
+                    )}
                     <button
                       onClick={() => handlePrintSampleCertificate(p)}
                       disabled={printingSampleId === p.id}
