@@ -101,8 +101,8 @@ export default function LoginPage() {
   };
 
   const handleOpenManual = () => {
-    const pdfUrl = "/manual/e-cert-user-manual.pdf";
-    const docxUrl = "/manual/e-cert-user-manual.docx";
+    const pdfUrl = "/manual/e-cert-user-manual.pdf?v=2";
+    const docxUrl = "/manual/e-cert-user-manual.docx?v=2";
 
     Swal.fire({
       title: "",
