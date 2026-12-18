@@ -30,7 +30,7 @@ export function Navbar(props: PublicNavbarProps | AuthNavbarProps) {
   if (props.mode === "public") {
     return (
       <nav className="bg-gdms-navy800 text-white shadow-md sticky top-0 z-30 border-b-2 border-gdms-gold">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between gap-2">
           <Link
             href="/"
             className="flex items-center gap-2.5 font-bold text-base sm:text-lg tracking-wide hover:text-gdms-goldSoft transition shrink-0"
@@ -75,7 +75,7 @@ export function Navbar(props: PublicNavbarProps | AuthNavbarProps) {
 
   return (
     <nav className="bg-gdms-navy800 text-white shadow-md sticky top-0 z-30 border-b-2 border-gdms-gold">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center justify-between">
         <button
           onClick={() => onSelectTab("home")}
           className="flex items-center gap-2.5 font-bold text-base sm:text-lg tracking-wide hover:text-gdms-goldSoft transition"

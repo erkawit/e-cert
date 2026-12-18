@@ -103,8 +103,11 @@ export function MyProjectsTab({ user }: Props) {
 
   const isAdmin = String(user._authentication_level) === "1";
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     setLoading(true);
+    if (!silent) {
+      swalLoading("กำลังโหลดรายการโครงการของฉัน...", "กรุณารอสักครู่");
+    }
     try {
       let projQuery = supabase
         .from("_project")
@@ -145,6 +148,7 @@ export function MyProjectsTab({ user }: Props) {
       }
     } finally {
       setLoading(false);
+      if (!silent) swalClose();
     }
   };
 
@@ -410,7 +414,7 @@ export function MyProjectsTab({ user }: Props) {
       handleSelectNewTemplateFile(null);
       handleSelectNewTemplateBackFile(null);
       setNewTplName("");
-      await loadData();
+      await loadData(true);
       swalSuccess(
         wasEditing ? "บันทึกการแก้ไขเรียบร้อยแล้ว" : "สร้างโครงการอบรมเรียบร้อยแล้ว"
       );
@@ -556,13 +560,18 @@ export function MyProjectsTab({ user }: Props) {
   };
 
   const handleViewParticipants = async (p: ProjectRow) => {
-    setViewingProject(p);
-    const { data } = await supabase
-      .from("_user_assign_project")
-      .select("*")
-      .eq("_project_id", p.id)
-      .order("id", { ascending: true });
-    setParticipants((data as UserAssignProjectRow[]) || []);
+    swalLoading("กำลังโหลดรายชื่อผู้เข้าร่วมอบรม...", p._project_name);
+    try {
+      const { data } = await supabase
+        .from("_user_assign_project")
+        .select("*")
+        .eq("_project_id", p.id)
+        .order("id", { ascending: true });
+      setParticipants((data as UserAssignProjectRow[]) || []);
+      setViewingProject(p);
+    } finally {
+      swalClose();
+    }
   };
 
   const handleGenerateParticipantsReportPdf = async () => {
@@ -590,12 +599,8 @@ export function MyProjectsTab({ user }: Props) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="p-12 text-center text-gdms-muted flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" /> กำลังโหลดโครงการของฉัน...
-      </div>
-    );
+  if (loading && projects.length === 0) {
+    return null;
   }
 
   return (
@@ -716,7 +721,7 @@ export function MyProjectsTab({ user }: Props) {
       {/* Create Project Studio Modal (2-Column with Live Full Certificate Preview) */}
       {showCreate && (
         <div className="fixed inset-0 bg-gdms-navy900/70 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-6xl w-full shadow-2xl my-4 overflow-hidden border border-gdms-gold/50">
+          <div className="bg-white rounded-xl max-w-[1440px] w-full shadow-2xl my-4 overflow-hidden border border-gdms-gold/50">
             {/* Modal Header (GDMS Navy + Gold Bar) */}
             <div className="bg-gdms-navy800 text-white px-6 py-4 flex items-center justify-between border-b-2 border-gdms-gold">
               <div>

@@ -75,8 +75,11 @@ export function SettingsTab() {
   const [tplOrientation, setTplOrientation] = useState<CertOrientation>("landscape");
   const [uploadingTpl, setUploadingTpl] = useState(false);
 
-  const loadSection = async (sec: SettingSection) => {
+  const loadSection = async (sec: SettingSection, silent = false) => {
     setLoading(true);
+    if (!silent) {
+      swalLoading("กำลังโหลดข้อมูลตั้งค่า...", "กรุณารอสักครู่");
+    }
     try {
       if (sec === "signature") {
         const { data } = await supabase
@@ -100,6 +103,7 @@ export function SettingsTab() {
       }
     } finally {
       setLoading(false);
+      if (!silent) swalClose();
     }
   };
 
@@ -202,7 +206,7 @@ export function SettingsTab() {
       return;
     }
     setNewText("");
-    await loadSection(section);
+    await loadSection(section, true);
     swalClose();
     swalToast("success", "เพิ่มรายการเรียบร้อยแล้ว");
   };
@@ -259,7 +263,7 @@ export function SettingsTab() {
       setSignPos3("");
       setRawSignFile(null);
       setProcessedSign(null);
-      await loadSection("signature");
+      await loadSection("signature", true);
       swalSuccess("บันทึกลายเซ็นเรียบร้อยแล้ว");
     } finally {
       setUploadingSign(false);
@@ -321,7 +325,7 @@ export function SettingsTab() {
       }
       setTplName("");
       handleSelectTplFile(null);
-      await loadSection("template");
+      await loadSection("template", true);
       swalSuccess("อัปโหลดแบบใบประกาศเรียบร้อยแล้ว");
     } finally {
       setUploadingTpl(false);
@@ -369,11 +373,7 @@ export function SettingsTab() {
 
       {/* Main Content Card */}
       <div className="bg-white p-5 sm:p-6 rounded-xl border border-gdms-line shadow-sm">
-        {loading ? (
-          <div className="p-10 text-center text-gdms-muted flex items-center justify-center gap-2 text-sm">
-            <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" /> กำลังโหลดข้อมูล...
-          </div>
-        ) : section === "signature" ? (
+        {loading ? null : section === "signature" ? (
           <div className="space-y-8">
             {/* Section 1: Clickable Default Signature Picker */}
             <div>

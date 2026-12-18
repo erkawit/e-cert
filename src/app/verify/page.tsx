@@ -19,6 +19,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { formatThaiDate } from "@/lib/thai";
 import { formatVerifyCode, normalizeVerifyCode } from "@/lib/verifyCode";
+import { swalLoading, swalClose } from "@/lib/swal";
 
 interface VerifiedCert {
   verifyCode: string;
@@ -60,6 +61,7 @@ function VerifyContent() {
     const digits = normalizeVerifyCode(rawCode);
     if (!digits) return;
     setLoading(true);
+    swalLoading("กำลังตรวจสอบความถูกต้องของใบประกาศ...", "กรุณารอสักครู่");
     try {
       const res = await fetch(`/api/verify?code=${encodeURIComponent(digits)}`);
       const data = (await res.json()) as VerifyApiResponse;
@@ -71,6 +73,7 @@ function VerifyContent() {
       });
     } finally {
       setLoading(false);
+      swalClose();
     }
   };
 
@@ -87,7 +90,7 @@ function VerifyContent() {
   };
 
   return (
-    <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-10">
+    <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 sm:py-10">
       {/* Header Card */}
       <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
         <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex items-center gap-4">

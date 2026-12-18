@@ -41,8 +41,11 @@ export function TrainingListTab({ user }: Props) {
 
   const isAdmin = String(user._authentication_level) === "1";
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     setLoading(true);
+    if (!silent) {
+      swalLoading("กำลังโหลดรายการโครงการอบรม...", "กรุณารอสักครู่");
+    }
     try {
       const [projRes, assignRes, partRes, fnRes, posRes, lposRes] = await Promise.all([
         supabase.from("_project").select("*").order("id", { ascending: false }),
@@ -65,6 +68,7 @@ export function TrainingListTab({ user }: Props) {
       setLpositions((lposRes.data as LookupRow[]) || []);
     } finally {
       setLoading(false);
+      if (!silent) swalClose();
     }
   };
 
@@ -102,7 +106,7 @@ export function TrainingListTab({ user }: Props) {
         swalError("ไม่สามารถเข้าร่วมอบรมได้", error.message);
         return;
       }
-      await loadData();
+      await loadData(true);
       swalSuccess("เข้าร่วมอบรมสำเร็จ", `บันทึกข้อมูลการเข้าร่วม "${project._project_name}" เรียบร้อยแล้ว`);
     } finally {
       setBusyId(null);
@@ -180,12 +184,8 @@ export function TrainingListTab({ user }: Props) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="p-12 text-center text-gdms-muted flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" /> กำลังโหลดรายการโครงการอบรม...
-      </div>
-    );
+  if (loading && projects.length === 0) {
+    return null;
   }
 
   return (

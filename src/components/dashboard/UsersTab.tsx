@@ -35,8 +35,11 @@ export function UsersTab() {
   const [editingUser, setEditingUser] = useState<Partial<UserRow> | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     setLoading(true);
+    if (!silent) {
+      swalLoading("กำลังโหลดรายชื่อผู้ใช้งาน...", "กรุณารอสักครู่");
+    }
     try {
       const [uRes, fnRes, posRes, lposRes, prtRes, alRes] = await Promise.all([
         supabase.from("_user").select("*").order("id", { ascending: true }),
@@ -54,6 +57,7 @@ export function UsersTab() {
       setAuthLevels((alRes.data as LookupRow[]) || []);
     } finally {
       setLoading(false);
+      if (!silent) swalClose();
     }
   };
 
@@ -132,7 +136,7 @@ export function UsersTab() {
         return;
       }
       setEditingUser(null);
-      await loadData();
+      await loadData(true);
       swalSuccess("บันทึกข้อมูลผู้ใช้งานเรียบร้อยแล้ว");
     } finally {
       setSaving(false);
@@ -163,12 +167,8 @@ export function UsersTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, parts, searchTerm, statusFilter]);
 
-  if (loading) {
-    return (
-      <div className="p-12 text-center text-gdms-muted flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" /> กำลังโหลดรายชื่อผู้ใช้งาน...
-      </div>
-    );
+  if (loading && users.length === 0) {
+    return null;
   }
 
   return (

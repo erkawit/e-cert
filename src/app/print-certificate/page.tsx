@@ -70,6 +70,7 @@ export default function PrintCertificatePage() {
     setSearching(true);
     setSearched(true);
     setSearchError("");
+    swalLoading("กำลังค้นหาข้อมูลใบประกาศ...", "กรุณารอสักครู่");
     try {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
@@ -82,18 +83,22 @@ export default function PrintCertificatePage() {
       };
 
       if (!res.ok || json.error) {
-        setSearchError(json.error?.message || "ไม่สามารถค้นหาข้อมูลได้ในขณะนี้");
+        const msg = json.error?.message || "ไม่สามารถค้นหาข้อมูลได้ในขณะนี้";
+        setSearchError(msg);
         setResults([]);
+        swalError("ค้นหาไม่สำเร็จ", msg);
         return;
       }
 
       setResults(json.items || []);
+      swalClose();
     } catch (err) {
-      setSearchError(
+      const msg =
         "เกิดข้อผิดพลาดในการเชื่อมต่อ: " +
-          (err instanceof Error ? err.message : String(err))
-      );
+        (err instanceof Error ? err.message : String(err));
+      setSearchError(msg);
       setResults([]);
+      swalError("เชื่อมต่อไม่สำเร็จ", msg);
     } finally {
       setSearching(false);
     }
@@ -191,7 +196,7 @@ export default function PrintCertificatePage() {
     <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar mode="public" />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8 sm:py-10">
+      <main className="flex-1 w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 sm:py-10">
         {/* Search Hero Card */}
         <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
           <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex flex-col sm:flex-row sm:items-center justify-between gap-4">

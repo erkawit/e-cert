@@ -91,6 +91,7 @@ function QuickJoinContent() {
 
   const loadProjectsForStaff = async (staffId: number) => {
     setLoadingProjects(true);
+    swalLoading("กำลังโหลดรายการโครงการอบรม...", "กรุณารอสักครู่");
     try {
       const params = new URLSearchParams({ userId: String(staffId) });
       if (sharedProjectId) params.set("projectId", String(sharedProjectId));
@@ -107,6 +108,7 @@ function QuickJoinContent() {
       setAssignmentsMap(map);
     } finally {
       setLoadingProjects(false);
+      swalClose();
     }
   };
 
@@ -224,7 +226,7 @@ function QuickJoinContent() {
   }, [projects, projectFilter]);
 
   return (
-    <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:py-10 space-y-6">
+    <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 sm:py-10 space-y-6">
       {/* Header Banner */}
       <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden">
         <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex items-center gap-4">
@@ -377,12 +379,7 @@ function QuickJoinContent() {
             </div>
           </div>
 
-          {loadingProjects ? (
-            <div className="p-10 text-center text-gdms-muted flex items-center justify-center gap-2 text-sm">
-              <Loader2 className="w-5 h-5 animate-spin text-gdms-navy800" />
-              กำลังโหลดรายการโครงการอบรม...
-            </div>
-          ) : filteredProjects.length === 0 ? (
+          {loadingProjects ? null : filteredProjects.length === 0 ? (
             <div className="p-10 text-center text-gdms-muted text-sm">
               ไม่พบโครงการอบรมที่ตรงกับคำค้นหา
             </div>

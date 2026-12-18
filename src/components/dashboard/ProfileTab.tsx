@@ -72,7 +72,7 @@ export function ProfileTab({ user, onUpdated }: Props) {
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
+    <div className="w-full max-w-4xl mx-auto bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
       <div className="bg-gdms-navy800 text-white px-6 py-4 border-b-2 border-gdms-gold">
         <h2 className="text-base sm:text-lg font-bold tracking-wide">แก้ไขข้อมูลส่วนตัว</h2>
         <p className="text-xs text-gdms-goldSoft">อัปเดตชื่อ-สกุล ตำแหน่ง และรหัสผ่านสำหรับใช้งานระบบ</p>

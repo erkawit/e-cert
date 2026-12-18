@@ -37,6 +37,7 @@ export default function RequestAssignPage() {
 
   const loadPublishedProjects = async (searchTerm = "") => {
     setLoading(true);
+    swalLoading("กำลังโหลดรายการโครงการอบรม...", "กรุณารอสักครู่");
     try {
       let req = supabase
         .from("_project")
@@ -53,6 +54,7 @@ export default function RequestAssignPage() {
       setProjects((data as ProjectRow[]) || []);
     } finally {
       setLoading(false);
+      swalClose();
     }
   };
 
@@ -177,7 +179,7 @@ export default function RequestAssignPage() {
     <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar mode="public" />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 sm:py-10">
+      <main className="flex-1 w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 sm:py-10">
         <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden mb-6">
           <div className="bg-gdms-navy800 px-6 py-4 border-b-2 border-gdms-gold flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -235,11 +237,7 @@ export default function RequestAssignPage() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gdms-line overflow-hidden">
-          {loading ? (
-            <div className="p-8 text-center text-gdms-muted flex items-center justify-center gap-2 text-sm">
-              <Loader2 className="w-4 h-4 animate-spin text-gdms-navy800" /> กำลังโหลดรายการโครงการ...
-            </div>
-          ) : projects.length === 0 ? (
+          {loading ? null : projects.length === 0 ? (
             <div className="p-8 text-center text-gdms-muted text-sm">ไม่พบโครงการอบรมที่เผยแพร่</div>
           ) : (
             <div className="divide-y divide-gdms-line/60">

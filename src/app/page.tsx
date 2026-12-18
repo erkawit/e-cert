@@ -177,7 +177,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex flex-col bg-gdms-bg">
       <Navbar mode="public" />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-10">
+      <main className="flex-1 w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 lg:py-10">
         <div className="text-center mb-8">
           <img
             src="/logo.jpg"
