@@ -8,15 +8,45 @@ export async function GET(req: NextRequest) {
   try {
     const q = (req.nextUrl.searchParams.get("q") || "").trim();
     const projectIdParam = (req.nextUrl.searchParams.get("projectId") || "").trim();
+    const viewerUserIdParam = (req.nextUrl.searchParams.get("viewerUserId") || "").trim();
     const projectId = projectIdParam ? Number(projectIdParam) : null;
+    const viewerUserId = viewerUserIdParam ? Number(viewerUserIdParam) : null;
 
-    if (!q && !projectId) {
+    if (!q && !projectId && !viewerUserId) {
       return NextResponse.json({ items: [], error: null });
     }
 
     const pool = getPool();
+
+    // Check if viewer is admin
+    let viewerIsAdmin = false;
+    if (viewerUserId && Number.isFinite(viewerUserId)) {
+      const uRes = await pool.query(
+        `SELECT _authentication_level FROM _user WHERE id = $1 LIMIT 1`,
+        [viewerUserId]
+      );
+      if (uRes.rows.length > 0 && String(uRes.rows[0]._authentication_level) === "1") {
+        viewerIsAdmin = true;
+      }
+    }
+
     const params: unknown[] = [];
     const whereClauses: string[] = [];
+
+    // Enforce recipients-only privacy:
+    // If a project has _recipients_only = '1', ONLY the recipient themselves,
+    // the project creator, or an admin may view/search it.
+    if (!viewerIsAdmin) {
+      if (viewerUserId && Number.isFinite(viewerUserId)) {
+        params.push(String(viewerUserId));
+        const vIdx = params.length;
+        whereClauses.push(
+          `(COALESCE(p._recipients_only, '0') <> '1' OR uap._user_id = $${vIdx} OR p._user_create = $${vIdx})`
+        );
+      } else {
+        whereClauses.push(`COALESCE(p._recipients_only, '0') <> '1'`);
+      }
+    }
 
     if (projectId && Number.isFinite(projectId)) {
       params.push(projectId);
@@ -48,6 +78,10 @@ export async function GET(req: NextRequest) {
 
         whereClauses.push(`(${tokenChecks.join(" OR ")})`);
       }
+    } else if (!projectId && viewerUserId && Number.isFinite(viewerUserId)) {
+      // If called with only viewerUserId (no search query), return only that user's own certificates
+      params.push(String(viewerUserId));
+      whereClauses.push(`uap._user_id = $${params.length}`);
     }
 
     const whereSql =
@@ -82,7 +116,11 @@ export async function GET(req: NextRequest) {
         p._datetime_create,
         p._orientation,
         p._layout_config,
-        p._cert_back_image
+        p._cert_back_image,
+        p._cert_type,
+        p._cert_type_label,
+        p._allow_manual_add,
+        p._recipients_only
       FROM _user_assign_project uap
       JOIN _project p ON p.id = uap._project_id
       ${whereSql}
@@ -124,6 +162,10 @@ export async function GET(req: NextRequest) {
         _orientation: r._orientation,
         _layout_config: r._layout_config,
         _cert_back_image: r._cert_back_image,
+        _cert_type: r._cert_type,
+        _cert_type_label: r._cert_type_label,
+        _allow_manual_add: r._allow_manual_add,
+        _recipients_only: r._recipients_only,
       },
     }));
 

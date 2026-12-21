@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 
     const [projRes, assignRes] = await Promise.all([
       pool.query(
-        `SELECT * FROM _project ORDER BY id DESC LIMIT 100`
+        `SELECT * FROM _project WHERE COALESCE(_recipients_only, '0') <> '1' ORDER BY id DESC LIMIT 100`
       ),
       userId && Number.isFinite(userId)
         ? pool.query(

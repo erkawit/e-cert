@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
 
     // 1. Verify project exists and is published for external participation
     const projRes = await pool.query(
-      `SELECT id, _project_name, _status_publish, _date_start_training, _date_end_training
+      `SELECT id, _project_name, _status_publish, _date_start_training, _date_end_training, _recipients_only
        FROM _project
        WHERE id = $1
        LIMIT 1`,
@@ -55,6 +55,16 @@ export async function POST(req: NextRequest) {
     }
 
     const project = projRes.rows[0];
+    if (String(project._recipients_only || "0") === "1") {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "RECIPIENTS_ONLY",
+          message: "โครงการนี้จำกัดเฉพาะผู้มีรายชื่อได้รับใบประกาศเท่านั้น ไม่เปิดให้ลงทะเบียนเอง",
+        },
+        { status: 403 }
+      );
+    }
     if (String(project._status_publish) !== "1") {
       return NextResponse.json(
         {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileDown, UserCheck, Printer, Loader2, Users } from "lucide-react";
+import { FileDown, UserCheck, Printer, Loader2, Users, Award, Lock } from "lucide-react";
 import {
   supabase,
   ProjectRow,
@@ -16,6 +16,12 @@ import { generateCertificatePdfBytes, openPdfInNewTab } from "@/lib/pdf";
 import { formatThaiDate } from "@/lib/thai";
 import { checkPrintEligibility } from "@/lib/printEligibility";
 import { checkJoinEligibility } from "@/lib/joinEligibility";
+import {
+  getCertTypeDisplayLabel,
+  getCertTypeOption,
+  isRecipientsOnlyProject,
+  isTrainingCert,
+} from "@/lib/certTypes";
 import {
   swalLoading,
   swalClose,
@@ -38,6 +44,7 @@ export function TrainingListTab({ user }: Props) {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [selectedPart, setSelectedPart] = useState<string>("all");
+  const [viewFilter, setViewFilter] = useState<"all" | "mine">("all");
 
   const isAdmin = String(user._authentication_level) === "1";
 
@@ -188,37 +195,78 @@ export function TrainingListTab({ user }: Props) {
     return null;
   }
 
+  // Enforce recipients-only visibility:
+  // Non-recipients (who are also not admin and not the project creator) cannot see recipients-only projects.
+  const visibleProjects = projects.filter((p) => {
+    const joined = myAssignments.has(p.id);
+    if (isRecipientsOnlyProject(p)) {
+      const isOwner = String(p._user_create) === String(user.id);
+      if (!joined && !isAdmin && !isOwner) return false;
+    }
+    if (viewFilter === "mine" && !joined) return false;
+    return true;
+  });
+
+  const myCertCount = projects.filter((p) => myAssignments.has(p.id)).length;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-xl border border-gdms-line shadow-sm overflow-hidden">
         <div className="bg-gdms-navy800 text-white px-5 py-4 border-b-2 border-gdms-gold w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-bold tracking-wide">
-              รายการโครงการอบรมทั้งหมด ({projects.length} โครงการ)
+              รายการโครงการและใบประกาศ ({visibleProjects.length} รายการ)
             </h2>
             <p className="text-xs text-gdms-goldSoft">
-              เข้าร่วมโครงการและพิมพ์หนังสือรับรองการอบรมอิเล็กทรอนิกส์ของคุณ
+              เข้าร่วมโครงการอบรม หรือย้อนกลับมาพิมพ์ใบประกาศนียบัตร / เกียรติคุณที่คุณได้รับได้ตลอดเวลา
             </p>
           </div>
 
-          {isAdmin && (
-            <div className="flex items-center gap-2 text-sm">
-              <Users className="w-4 h-4 text-gdms-goldSoft shrink-0" />
-              <span className="text-xs text-white/90 shrink-0">พิมพ์ทั้งโครงการตามฝ่าย:</span>
-              <select
-                value={selectedPart}
-                onChange={(e) => setSelectedPart(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-gdms-gold/50 text-xs bg-white text-gdms-ink font-medium"
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <div className="inline-flex rounded-lg bg-white/10 p-0.5 border border-white/20">
+              <button
+                type="button"
+                onClick={() => setViewFilter("all")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  viewFilter === "all"
+                    ? "bg-white text-gdms-navy800 shadow-xs"
+                    : "text-white/90 hover:text-white"
+                }`}
               >
-                <option value="all">ทุกฝ่าย/กลุ่มงาน</option>
-                {parts.map((pt) => (
-                  <option key={pt.id} value={pt._part}>
-                    {pt._part}
-                  </option>
-                ))}
-              </select>
+                ทั้งหมด
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewFilter("mine")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  viewFilter === "mine"
+                    ? "bg-gdms-gold text-white shadow-xs"
+                    : "text-white/90 hover:text-white"
+                }`}
+              >
+                ใบประกาศของฉัน ({myCertCount})
+              </button>
             </div>
-          )}
+
+            {isAdmin && (
+              <div className="flex items-center gap-2 text-sm">
+                <Users className="w-4 h-4 text-gdms-goldSoft shrink-0" />
+                <span className="text-xs text-white/90 shrink-0">พิมพ์ทั้งโครงการตามฝ่าย:</span>
+                <select
+                  value={selectedPart}
+                  onChange={(e) => setSelectedPart(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-gdms-gold/50 text-xs bg-white text-gdms-ink font-medium"
+                >
+                  <option value="all">ทุกฝ่าย/กลุ่มงาน</option>
+                  {parts.map((pt) => (
+                    <option key={pt.id} value={pt._part}>
+                      {pt._part}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -235,34 +283,52 @@ export function TrainingListTab({ user }: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-gdms-line/60">
-              {projects.map((p, idx) => {
+              {visibleProjects.map((p, idx) => {
                 const joined = myAssignments.has(p.id);
                 const isBusy = busyId === p.id;
                 const elig = checkPrintEligibility(p);
                 const joinElig = checkJoinEligibility(p);
                 const canUserPrint = elig.canPrint;
+                const recipientsOnly = isRecipientsOnlyProject(p);
                 return (
                   <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
                     <td className="px-4 py-3 text-gdms-muted">{idx + 1}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-gdms-ink">{p._project_name}</div>
-                      <div className="text-xs text-gdms-muted">{p._training_location}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${getCertTypeOption(p._cert_type).badgeClass}`}
+                        >
+                          <Award className="w-3 h-3" />
+                          {getCertTypeDisplayLabel(p)}
+                        </span>
+                        {recipientsOnly && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                            <Lock className="w-3 h-3" /> เฉพาะผู้ได้รับใบประกาศ
+                          </span>
+                        )}
+                      </div>
+                      {p._training_location && (
+                        <div className="text-xs text-gdms-muted mt-0.5">{p._training_location}</div>
+                      )}
                       {joined && !canUserPrint && (
                         <div className="text-[11px] text-amber-700 font-medium mt-0.5">{elig.reason}</div>
                       )}
-                      {!joined && !joinElig.canJoin && (
+                      {!joined && !recipientsOnly && !joinElig.canJoin && (
                         <div className="text-[11px] text-slate-500 font-medium mt-0.5">{joinElig.reason}</div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
                       <div>{formatThaiDate(p._date_start_training)}</div>
-                      {p._time_end && (
+                      {isTrainingCert(p) && p._time_end && (
                         <div className="text-[11px] text-gdms-muted/80">
                           สิ้นสุด {p._time_end} น.
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-gdms-muted">{p._idp_count_hours || "0"} ชม.</td>
+                    <td className="px-4 py-3 text-gdms-muted">
+                      {Number(p._idp_count_hours || 0) > 0 ? `${p._idp_count_hours} ชม.` : "-"}
+                    </td>
                     <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                       {joined ? (
                         <button
@@ -274,6 +340,10 @@ export function TrainingListTab({ user }: Props) {
                           {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
                           {canUserPrint ? "พิมพ์ใบประกาศ" : "ยังไม่ถึงกำหนดพิมพ์"}
                         </button>
+                      ) : recipientsOnly ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
+                          <Lock className="w-3 h-3" /> กำหนดรายชื่อโดยผู้สร้าง
+                        </span>
                       ) : (
                         <button
                           onClick={() => handleJoin(p)}

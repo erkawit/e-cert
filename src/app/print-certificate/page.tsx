@@ -16,7 +16,7 @@ import {
   Layers,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
-import { supabase, ProjectRow, UserAssignProjectRow } from "@/lib/supabase";
+import { supabase, ProjectRow, UserAssignProjectRow, UserRow } from "@/lib/supabase";
 import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import {
   generateCertificatePdfBytes,
@@ -50,22 +50,43 @@ export default function PrintCertificatePage() {
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [loggedInUser, setLoggedInUser] = useState<UserRow | null>(null);
 
   useEffect(() => {
+    let currentUser: UserRow | null = null;
+    try {
+      const raw = sessionStorage.getItem("ecert_user");
+      if (raw) {
+        currentUser = JSON.parse(raw) as UserRow;
+        setLoggedInUser(currentUser);
+      }
+    } catch {
+      currentUser = null;
+    }
+
     supabase
       .from("_project")
       .select("*")
       .order("id", { ascending: false })
       .limit(100)
       .then(({ data }) => {
-        if (data) setAllProjects(data as ProjectRow[]);
+        if (data) {
+          const isAdmin = String(currentUser?._authentication_level || "") === "1";
+          const visible = (data as ProjectRow[]).filter((p) => {
+            if (String(p._recipients_only || "0") !== "1") return true;
+            if (isAdmin) return true;
+            if (currentUser && String(p._user_create) === String(currentUser.id)) return true;
+            return false;
+          });
+          setAllProjects(visible);
+        }
       });
   }, []);
 
-  const executeSearch = async (searchText: string, projectFilter: string) => {
+  const executeSearch = async (searchText: string, projectFilter: string, onlyMine = false) => {
     const q = searchText.trim();
     const projId = projectFilter ? Number(projectFilter) : null;
-    if (!q && !projId) return;
+    if (!q && !projId && !onlyMine) return;
 
     setSearching(true);
     setSearched(true);
@@ -75,6 +96,7 @@ export default function PrintCertificatePage() {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (projId) params.set("projectId", String(projId));
+      if (loggedInUser?.id) params.set("viewerUserId", String(loggedInUser.id));
 
       const res = await fetch(`/api/certificates/search?${params.toString()}`);
       const json = (await res.json()) as {
@@ -249,6 +271,21 @@ export default function PrintCertificatePage() {
                 )}
                 ค้นหาใบประกาศ
               </button>
+              {loggedInUser && (
+                <button
+                  type="button"
+                  disabled={searching}
+                  onClick={() => {
+                    setQuery("");
+                    setSelectedProjectId("");
+                    executeSearch("", "", true);
+                  }}
+                  className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                  title="แสดงใบประกาศทั้งหมดที่คุณได้รับ รวมถึงใบประกาศเกียรติคุณเฉพาะบุคคล"
+                >
+                  ดูใบประกาศของฉันทั้งหมด
+                </button>
+              )}
             </div>
 
             {/* Project Quick Filter */}

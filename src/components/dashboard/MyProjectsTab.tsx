@@ -17,6 +17,12 @@ import {
   FileDown,
   Printer,
   Share2,
+  Award,
+  Lock,
+  UserPlus,
+  Search,
+  Trash2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   supabase,
@@ -42,6 +48,15 @@ import {
   parseLayoutConfig,
 } from "@/lib/certLayout";
 import { CertificateLivePreview } from "./CertificateLivePreview";
+import {
+  CERT_TYPE_OPTIONS,
+  CertTypeKey,
+  getCertTypeDisplayLabel,
+  getCertTypeOption,
+  isManualAddAllowed,
+  isRecipientsOnlyProject,
+  isTrainingCert,
+} from "@/lib/certTypes";
 import {
   swalLoading,
   swalClose,
@@ -78,6 +93,10 @@ export function MyProjectsTab({ user }: Props) {
   const [templateId, setTemplateId] = useState("");
   const [signatureId, setSignatureId] = useState("");
   const [statusPublish, setStatusPublish] = useState("1");
+  const [certType, setCertType] = useState<CertTypeKey>("training");
+  const [certTypeLabel, setCertTypeLabel] = useState("");
+  const [allowManualAdd, setAllowManualAdd] = useState(false);
+  const [recipientsOnly, setRecipientsOnly] = useState(false);
   const [orientation, setOrientation] = useState<CertOrientation>("landscape");
   const [layoutConfig, setLayoutConfig] = useState<CertificateLayoutConfig>(() =>
     getDefaultLayout("landscape")
@@ -95,11 +114,33 @@ export function MyProjectsTab({ user }: Props) {
   const [newTplBackPreviewUrl, setNewTplBackPreviewUrl] = useState<string>("");
   const [newTplName, setNewTplName] = useState("");
 
-  // Participants modal
+  // Participants / Recipients modal
   const [viewingProject, setViewingProject] = useState<ProjectRow | null>(null);
   const [participants, setParticipants] = useState<UserAssignProjectRow[]>([]);
   const [generatingReport, setGeneratingReport] = useState(false);
   const [printingSampleId, setPrintingSampleId] = useState<number | null>(null);
+
+  // Manual Recipient Adding state
+  const [addMode, setAddMode] = useState<"staff" | "custom">("staff");
+  const [staffQuery, setStaffQuery] = useState("");
+  const [staffResults, setStaffResults] = useState<
+    Array<{
+      id: number;
+      front_name: string;
+      fname: string;
+      lname: string;
+      position: string;
+      lposition: string;
+      part: string;
+    }>
+  >([]);
+  const [searchingStaff, setSearchingStaff] = useState(false);
+  const [addingRecipient, setAddingRecipient] = useState(false);
+  const [customFrontName, setCustomFrontName] = useState("");
+  const [customFname, setCustomFname] = useState("");
+  const [customLname, setCustomLname] = useState("");
+  const [customPosition, setCustomPosition] = useState("");
+  const [customPart, setCustomPart] = useState("");
 
   const isAdmin = String(user._authentication_level) === "1";
 
@@ -246,6 +287,10 @@ export function MyProjectsTab({ user }: Props) {
     setTimeStart("08:30");
     setTimeEnd("16:30");
     setStatusPublish("1");
+    setCertType("training");
+    setCertTypeLabel("");
+    setAllowManualAdd(false);
+    setRecipientsOnly(false);
     const defaultOrient: CertOrientation =
       templates[0]?._orientation === "portrait" ? "portrait" : "landscape";
     setOrientation(defaultOrient);
@@ -280,6 +325,10 @@ export function MyProjectsTab({ user }: Props) {
     setTimeStart(p._time_start || "08:30");
     setTimeEnd(p._time_end || "16:30");
     setStatusPublish(p._status_publish || "1");
+    setCertType(((p._cert_type || "training") as CertTypeKey));
+    setCertTypeLabel(p._cert_type_label || "");
+    setAllowManualAdd(isManualAddAllowed(p));
+    setRecipientsOnly(isRecipientsOnlyProject(p));
     setTemplateId(p._cert_template ? String(p._cert_template) : String(templates[0]?.id || ""));
     setSignatureId(p._signature_id ? String(p._signature_id) : String(signatures[0]?.id || ""));
     const orient: CertOrientation =
@@ -369,21 +418,36 @@ export function MyProjectsTab({ user }: Props) {
         ? uploadedBackUrl
         : existingBackImageUrl || null;
 
+      const finalRecipientsOnly = isAdmin
+        ? recipientsOnly
+        : editingProject
+          ? isRecipientsOnlyProject(editingProject)
+          : false;
+      const finalAllowManualAdd = isAdmin
+        ? allowManualAdd
+        : editingProject
+          ? isManualAddAllowed(editingProject)
+          : false;
+
       const projectPayload = {
         _project_name: projectName.trim(),
         _details_project: details.trim(),
-        _idp_count_hours: idpHours,
+        _idp_count_hours: certType === "training" ? idpHours : idpHours || "0",
         _training_location: location.trim(),
         _date_start_training: dateStart || null,
         _date_end_training: dateEnd || null,
-        _time_start: timeStart,
-        _time_end: timeEnd,
+        _time_start: certType === "training" ? timeStart : "",
+        _time_end: certType === "training" ? timeEnd : "",
         _cert_template: finalTemplateId || null,
         _signature_id: signatureId || null,
-        _status_publish: statusPublish,
+        _status_publish: finalRecipientsOnly ? "2" : statusPublish,
         _orientation: orientation,
         _layout_config: JSON.stringify(layoutConfig),
         _cert_back_image: finalBackImage,
+        _cert_type: certType,
+        _cert_type_label: certType === "other" ? certTypeLabel.trim() || null : null,
+        _allow_manual_add: finalAllowManualAdd ? "1" : "0",
+        _recipients_only: finalRecipientsOnly ? "1" : "0",
       };
 
       const { error } = editingProject
@@ -599,6 +663,143 @@ export function MyProjectsTab({ user }: Props) {
     }
   };
 
+  const refreshParticipants = async (projectId: number) => {
+    const { data } = await supabase
+      .from("_user_assign_project")
+      .select("*")
+      .eq("_project_id", projectId)
+      .order("id", { ascending: false });
+    setParticipants((data as UserAssignProjectRow[]) || []);
+  };
+
+  // Debounced staff Smart Search inside Participants modal
+  useEffect(() => {
+    if (!viewingProject || addMode !== "staff") return;
+    const q = staffQuery.trim();
+    if (!q) {
+      setStaffResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      setSearchingStaff(true);
+      try {
+        const res = await fetch(`/api/internal-join/staff?q=${encodeURIComponent(q)}`);
+        const json = await res.json();
+        setStaffResults(json.staff || []);
+      } catch {
+        setStaffResults([]);
+      } finally {
+        setSearchingStaff(false);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [staffQuery, viewingProject, addMode]);
+
+  const handleAddStaffRecipient = async (staffId: number) => {
+    if (!viewingProject || addingRecipient) return;
+    setAddingRecipient(true);
+    try {
+      const res = await fetch("/api/projects/recipients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: viewingProject.id,
+          actorUserId: user.id,
+          staffUserId: staffId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        swalWarning("ไม่สามารถเพิ่มรายชื่อได้", json.message || "เกิดข้อผิดพลาด");
+        return;
+      }
+      await refreshParticipants(viewingProject.id);
+      swalToast("success", "เพิ่มรายชื่อผู้ได้รับใบประกาศแล้ว");
+    } finally {
+      setAddingRecipient(false);
+    }
+  };
+
+  const handleAddCustomRecipient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!viewingProject || addingRecipient) return;
+    if (!customFname.trim() || !customLname.trim()) {
+      swalWarning("ข้อมูลไม่ครบถ้วน", "กรุณากรอกชื่อและนามสกุล");
+      return;
+    }
+    setAddingRecipient(true);
+    try {
+      const res = await fetch("/api/projects/recipients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: viewingProject.id,
+          actorUserId: user.id,
+          frontName: customFrontName.trim(),
+          fname: customFname.trim(),
+          lname: customLname.trim(),
+          position: customPosition.trim(),
+          part: customPart.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        swalWarning("ไม่สามารถเพิ่มรายชื่อได้", json.message || "เกิดข้อผิดพลาด");
+        return;
+      }
+      setCustomFrontName("");
+      setCustomFname("");
+      setCustomLname("");
+      setCustomPosition("");
+      setCustomPart("");
+      await refreshParticipants(viewingProject.id);
+      swalToast("success", "เพิ่มรายชื่อผู้ได้รับใบประกาศแล้ว");
+    } finally {
+      setAddingRecipient(false);
+    }
+  };
+
+  const handleRemoveRecipient = async (pt: UserAssignProjectRow) => {
+    if (!viewingProject) return;
+    const confirm = await Swal.fire({
+      icon: "warning",
+      title: "ยืนยันลบรายชื่อ?",
+      text: `ต้องการลบ "${pt._front_name || ""}${pt._fname || ""} ${pt._lname || ""}" ออกจากรายชื่อผู้ได้รับใบประกาศหรือไม่`,
+      showCancelButton: true,
+      confirmButtonText: "ลบรายชื่อ",
+      cancelButtonText: "ยกเลิก",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!confirm.isConfirmed) return;
+    const res = await fetch(
+      `/api/projects/recipients?projectId=${viewingProject.id}&assignmentId=${pt.id}&actorUserId=${user.id}`,
+      { method: "DELETE" }
+    );
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      swalError("ลบรายชื่อไม่สำเร็จ", json.message || "เกิดข้อผิดพลาด");
+      return;
+    }
+    await refreshParticipants(viewingProject.id);
+    swalToast("success", "ลบรายชื่อเรียบร้อยแล้ว");
+  };
+
+  const handlePrintRecipientCert = async (pt: UserAssignProjectRow) => {
+    if (!viewingProject) return;
+    swalLoading("กำลังสร้างใบประกาศนียบัตร PDF...", "กรุณารอสักครู่");
+    try {
+      const certData = await buildCertificateDataForAssignment(pt, viewingProject);
+      const bytes = await generateCertificatePdfBytes([certData]);
+      swalClose();
+      openPdfInNewTab(bytes, `cert-${viewingProject.id}-${pt.id}.pdf`);
+    } catch (err) {
+      swalError(
+        "ไม่สามารถสร้างใบประกาศได้",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  };
+
   if (loading && projects.length === 0) {
     return null;
   }
@@ -637,7 +838,27 @@ export function MyProjectsTab({ user }: Props) {
                 const canEdit = isAdmin || String(p._user_create) === String(user.id);
                 return (
                 <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
-                  <td className="px-4 py-3 font-medium text-gdms-ink">{p._project_name}</td>
+                  <td className="px-4 py-3 font-medium text-gdms-ink">
+                    <div>{p._project_name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${getCertTypeOption(p._cert_type).badgeClass}`}
+                      >
+                        <Award className="w-3 h-3" />
+                        {getCertTypeDisplayLabel(p)}
+                      </span>
+                      {isRecipientsOnlyProject(p) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200">
+                          <Lock className="w-3 h-3" /> เฉพาะผู้ได้รับใบประกาศ
+                        </span>
+                      )}
+                      {isManualAddAllowed(p) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <UserPlus className="w-3 h-3" /> เพิ่มรายชื่อเองได้
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
@@ -672,7 +893,7 @@ export function MyProjectsTab({ user }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                    {canEdit && (
+                    {canEdit && !isRecipientsOnlyProject(p) && (
                       <button
                         onClick={() => handleShareJoinLink(p)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition"
@@ -785,9 +1006,118 @@ export function MyProjectsTab({ user }: Props) {
                   </div>
                 </div>
 
+                {/* Certificate Type Selector */}
+                <div className="p-3.5 bg-gdms-navy50/70 rounded-xl border border-gdms-line space-y-2.5">
+                  <label className="block text-xs font-semibold text-gdms-navy800 flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5 text-gdms-gold" />
+                    ประเภทใบประกาศนียบัตร
+                  </label>
+                  <select
+                    value={certType}
+                    onChange={(e) => {
+                      const next = e.target.value as CertTypeKey;
+                      setCertType(next);
+                      if (next !== "training") {
+                        setIdpHours("0");
+                        setTimeStart("");
+                        setTimeEnd("");
+                      } else {
+                        if (!idpHours || idpHours === "0") setIdpHours("6");
+                        if (!timeStart) setTimeStart("08:30");
+                        if (!timeEnd) setTimeEnd("16:30");
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white text-xs sm:text-sm font-medium text-gdms-navy800 focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                  >
+                    {CERT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {certType === "other" && (
+                    <input
+                      type="text"
+                      placeholder="ระบุชื่อประเภทใบประกาศเพิ่มเติม เช่น ใบประกาศจิตอาสา, ใบประกาศวิทยากร..."
+                      value={certTypeLabel}
+                      onChange={(e) => setCertTypeLabel(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                    />
+                  )}
+                  <p className="text-[11px] text-gdms-muted">
+                    {getCertTypeOption(certType).description}
+                  </p>
+                </div>
+
+                {/* Admin-only Privacy & Manual Recipient Controls */}
+                {isAdmin ? (
+                  <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200 space-y-2.5">
+                    <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-amber-600" />
+                      การกำหนดสิทธิ์โครงการ (เฉพาะผู้ดูแลระบบ)
+                    </div>
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowManualAdd}
+                        onChange={(e) => setAllowManualAdd(e.target.checked)}
+                        className="mt-0.5 rounded border-amber-400 text-gdms-navy800 focus:ring-gdms-navy600"
+                      />
+                      <span className="text-xs text-slate-700 leading-relaxed">
+                        <strong className="text-gdms-navy800">
+                          อนุญาตให้ผู้สร้างโครงการเพิ่มรายชื่อผู้ได้รับใบประกาศด้วยตนเองได้
+                        </strong>
+                        <span className="block text-[11px] text-slate-500">
+                          ผู้สร้างโครงการสามารถค้นหาบุคลากรหรือกรอกชื่อผู้ได้รับใบประกาศเข้าไปในโครงการได้โดยตรง
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={recipientsOnly}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setRecipientsOnly(checked);
+                          if (checked) {
+                            setStatusPublish("2");
+                            setAllowManualAdd(true);
+                          }
+                        }}
+                        className="mt-0.5 rounded border-amber-400 text-gdms-navy800 focus:ring-gdms-navy600"
+                      />
+                      <span className="text-xs text-slate-700 leading-relaxed">
+                        <strong className="text-rose-700">
+                          ไม่ให้ผู้ใช้งานอื่นนอกเหนือจากรายชื่อผู้ได้รับใบประกาศมองเห็นโครงการนี้
+                        </strong>
+                        <span className="block text-[11px] text-slate-500">
+                          ซ่อนโครงการจากผู้ใช้งานทั่วไป เฉพาะผู้ที่มีรายชื่อได้รับใบประกาศเท่านั้นที่จะมองเห็นและสามารถย้อนกลับมาพิมพ์ใบประกาศในภายหลังได้ด้วยตนเอง
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                ) : (
+                  (allowManualAdd || recipientsOnly) && (
+                    <div className="p-3 bg-slate-50 rounded-xl border border-gdms-line text-xs text-slate-600 space-y-1">
+                      <div className="font-semibold text-gdms-navy800 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-gdms-gold" />
+                        สิทธิ์ที่ผู้ดูแลระบบกำหนดไว้สำหรับโครงการนี้
+                      </div>
+                      {allowManualAdd && (
+                        <div>• อนุญาตให้เพิ่มรายชื่อผู้ได้รับใบประกาศด้วยตนเอง</div>
+                      )}
+                      {recipientsOnly && (
+                        <div>• จำกัดการมองเห็นเฉพาะผู้มีรายชื่อได้รับใบประกาศเท่านั้น</div>
+                      )}
+                    </div>
+                  )
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                    ชื่อโครงการ / หลักสูตรอบรม *
+                    {certType === "training"
+                      ? "ชื่อโครงการ / หลักสูตรอบรม *"
+                      : "หัวข้อ / ชื่อใบประกาศเกียรติคุณ *"}
                   </label>
                   <input
                     type="text"
@@ -1070,14 +1400,21 @@ export function MyProjectsTab({ user }: Props) {
         </div>
       )}
 
-      {/* View Participants Modal */}
-      {viewingProject && (
+      {/* View Participants / Manual Recipients Modal */}
+      {viewingProject && (() => {
+        const canManageRecipients =
+          isAdmin ||
+          (String(viewingProject._user_create) === String(user.id) &&
+            isManualAddAllowed(viewingProject));
+        return (
         <div className="fixed inset-0 bg-gdms-navy900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-3xl w-full shadow-2xl max-h-[85vh] flex flex-col overflow-hidden border border-gdms-gold/40">
+          <div className="bg-white rounded-xl max-w-4xl w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-gdms-gold/40">
             <div className="bg-gdms-navy800 text-white px-6 py-4 flex items-center justify-between gap-3 border-b-2 border-gdms-gold">
               <div className="min-w-0">
                 <h3 className="text-base font-bold">
-                  รายชื่อผู้เข้าร่วมอบรม ({participants.length} คน)
+                  {isTrainingCert(viewingProject)
+                    ? `รายชื่อผู้เข้าร่วมอบรม (${participants.length} คน)`
+                    : `รายชื่อผู้ได้รับใบประกาศ (${participants.length} คน)`}
                 </h3>
                 <p className="text-xs text-gdms-goldSoft truncate">
                   {viewingProject._project_name}
@@ -1099,13 +1436,161 @@ export function MyProjectsTab({ user }: Props) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewingProject(null)}
+                  onClick={() => {
+                    setViewingProject(null);
+                    setStaffQuery("");
+                    setStaffResults([]);
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition"
                 >
                   ปิด
                 </button>
               </div>
             </div>
+
+            {canManageRecipients && (
+              <div className="p-4 bg-gdms-navy50/70 border-b border-gdms-line space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-gdms-navy800 flex items-center gap-1.5">
+                    <UserPlus className="w-4 h-4 text-gdms-gold" />
+                    เพิ่มรายชื่อผู้ได้รับใบประกาศด้วยตนเอง
+                  </div>
+                  <div className="flex rounded-lg bg-white border border-gdms-line p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setAddMode("staff")}
+                      className={`px-3 py-1 rounded-md font-semibold transition ${
+                        addMode === "staff"
+                          ? "bg-gdms-navy800 text-white"
+                          : "text-gdms-muted hover:text-gdms-navy800"
+                      }`}
+                    >
+                      ค้นหาบุคลากรในระบบ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddMode("custom")}
+                      className={`px-3 py-1 rounded-md font-semibold transition ${
+                        addMode === "custom"
+                          ? "bg-gdms-navy800 text-white"
+                          : "text-gdms-muted hover:text-gdms-navy800"
+                      }`}
+                    >
+                      พิมพ์เพิ่มรายชื่อเอง
+                    </button>
+                  </div>
+                </div>
+
+                {addMode === "staff" ? (
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-gdms-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={staffQuery}
+                        onChange={(e) => setStaffQuery(e.target.value)}
+                        placeholder="พิมพ์ชื่อ นามสกุล หรือฝ่าย/กลุ่มงาน เพื่อค้นหาบุคลากรในระบบ..."
+                        className="w-full pl-9 pr-3 py-2 rounded-lg border border-gdms-line bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                      />
+                    </div>
+                    {searchingStaff && (
+                      <div className="text-xs text-gdms-muted flex items-center gap-1.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> กำลังค้นหา...
+                      </div>
+                    )}
+                    {staffResults.length > 0 && (
+                      <div className="max-h-40 overflow-y-auto bg-white rounded-lg border border-gdms-line divide-y divide-gdms-line/60">
+                        {staffResults.map((st) => {
+                          const alreadyAdded = participants.some(
+                            (p) => String(p._user_id) === String(st.id)
+                          );
+                          return (
+                            <div
+                              key={st.id}
+                              className="px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-gdms-navy50/50"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-gdms-ink">
+                                  {st.front_name}
+                                  {st.fname} {st.lname}
+                                </div>
+                                <div className="text-[11px] text-gdms-muted truncate">
+                                  {st.position} {st.lposition}{" "}
+                                  {st.part ? `• ${st.part}` : ""}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={alreadyAdded || addingRecipient}
+                                onClick={() => handleAddStaffRecipient(st.id)}
+                                className={`px-3 py-1 rounded-lg font-semibold shrink-0 transition ${
+                                  alreadyAdded
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+                                    : "bg-gdms-navy800 hover:bg-gdms-navy900 text-white"
+                                }`}
+                              >
+                                {alreadyAdded ? "เพิ่มแล้ว" : "+ เพิ่ม"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleAddCustomRecipient}
+                    className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end"
+                  >
+                    <input
+                      type="text"
+                      placeholder="คำนำหน้า (เช่น นาย)"
+                      value={customFrontName}
+                      onChange={(e) => setCustomFrontName(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="ชื่อ *"
+                      value={customFname}
+                      onChange={(e) => setCustomFname(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="นามสกุล *"
+                      value={customLname}
+                      onChange={(e) => setCustomLname(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="ตำแหน่ง (ถ้ามี)"
+                      value={customPosition}
+                      onChange={(e) => setCustomPosition(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="ฝ่าย/หน่วยงาน"
+                      value={customPart}
+                      onChange={(e) => setCustomPart(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={addingRecipient}
+                      className="px-3 py-1.5 rounded-lg bg-gdms-navy800 hover:bg-gdms-navy900 text-white text-xs font-semibold transition disabled:opacity-50"
+                    >
+                      {addingRecipient ? "กำลังเพิ่ม..." : "+ เพิ่มรายชื่อ"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
             <div className="overflow-y-auto flex-1">
               <table className="w-full text-sm text-left">
                 <thead className="bg-gdms-navy50 text-gdms-navy800 font-semibold sticky top-0 border-b border-gdms-line">
@@ -1114,28 +1599,61 @@ export function MyProjectsTab({ user }: Props) {
                     <th className="px-4 py-2.5">ชื่อ-นามสกุล</th>
                     <th className="px-4 py-2.5">ตำแหน่ง</th>
                     <th className="px-4 py-2.5">ฝ่าย/กลุ่มงาน</th>
+                    <th className="px-4 py-2.5 text-right">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gdms-line/60">
-                  {participants.map((pt, i) => (
-                    <tr key={pt.id} className="hover:bg-gdms-navy50/40">
-                      <td className="px-4 py-2 text-gdms-muted">{i + 1}</td>
-                      <td className="px-4 py-2 font-medium text-gdms-ink">
-                        {pt._front_name}
-                        {pt._fname} {pt._lname}
+                  {participants.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-4 py-8 text-center text-xs text-gdms-muted"
+                      >
+                        ยังไม่มีรายชื่อในโครงการนี้
                       </td>
-                      <td className="px-4 py-2 text-gdms-muted">
-                        {pt._position} {pt._lposition}
-                      </td>
-                      <td className="px-4 py-2 text-gdms-muted">{pt._part}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    participants.map((pt, i) => (
+                      <tr key={pt.id} className="hover:bg-gdms-navy50/40">
+                        <td className="px-4 py-2 text-gdms-muted">{i + 1}</td>
+                        <td className="px-4 py-2 font-medium text-gdms-ink">
+                          {pt._front_name}
+                          {pt._fname} {pt._lname}
+                        </td>
+                        <td className="px-4 py-2 text-gdms-muted">
+                          {pt._position} {pt._lposition}
+                        </td>
+                        <td className="px-4 py-2 text-gdms-muted">{pt._part}</td>
+                        <td className="px-4 py-2 text-right whitespace-nowrap space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => handlePrintRecipientCert(pt)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gdms-navy50 hover:bg-gdms-navy100 text-gdms-navy800 text-xs font-semibold transition"
+                            title="พิมพ์ใบประกาศของบุคคลนี้"
+                          >
+                            <Printer className="w-3 h-3 text-gdms-gold" /> พิมพ์
+                          </button>
+                          {canManageRecipients && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRecipient(pt)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
+                              title="ลบรายชื่อ"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

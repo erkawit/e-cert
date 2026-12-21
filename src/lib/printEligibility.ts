@@ -37,9 +37,15 @@ function parseDateParts(raw: string): { year: number; month: number; day: number
  * (_date_end_training or _date_start_training, combined with _time_end in Asia/Bangkok +07:00).
  */
 export function checkPrintEligibility(
-  project: Pick<ProjectRow, "_date_start_training" | "_date_end_training" | "_time_end">,
+  project: Pick<
+    ProjectRow,
+    "_date_start_training" | "_date_end_training" | "_time_end" | "_cert_type"
+  >,
   now: Date = new Date()
 ): PrintEligibilityResult {
+  // Non-training certificates (บุคลากรดีเด่น, เกียรติคุณ, อื่นๆ) without an explicit future date can be printed immediately;
+  // if a date is specified, printable starting at 00:00 of that date.
+  const isTraining = !project._cert_type || project._cert_type === "training";
   const rawDate = (project._date_end_training || project._date_start_training || "").trim();
   if (!rawDate) {
     return { canPrint: true, unlockDateText: "", unlockTimeText: "", reason: "" };
@@ -50,8 +56,8 @@ export function checkPrintEligibility(
     return { canPrint: true, unlockDateText: "", unlockTimeText: "", reason: "" };
   }
 
-  // Parse _time_end (supports HH:mm, HH:mm:ss, HH.mm)
-  const rawTime = (project._time_end || "").trim();
+  // Parse _time_end (supports HH:mm, HH:mm:ss, HH.mm) — applied strictly for training certificates
+  const rawTime = isTraining ? (project._time_end || "").trim() : "";
   let hour = 0;
   let minute = 0;
   let hasEndTime = false;

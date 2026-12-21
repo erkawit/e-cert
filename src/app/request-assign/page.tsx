@@ -51,7 +51,10 @@ export default function RequestAssignPage() {
       }
 
       const { data } = await req;
-      setProjects((data as ProjectRow[]) || []);
+      const visible = ((data as ProjectRow[]) || []).filter(
+        (p) => String(p._recipients_only || "0") !== "1"
+      );
+      setProjects(visible);
     } finally {
       setLoading(false);
       swalClose();

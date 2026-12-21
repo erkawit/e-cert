@@ -276,6 +276,10 @@ export interface ProjectRow {
   _orientation?: string | null;
   _layout_config?: string | null;
   _cert_back_image?: string | null;
+  _cert_type?: string | null;
+  _cert_type_label?: string | null;
+  _allow_manual_add?: string | null;
+  _recipients_only?: string | null;
 }
 
 export interface CertTemplateRow {
