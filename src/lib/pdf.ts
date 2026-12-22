@@ -28,6 +28,18 @@ export interface CertificateRenderData {
   orientation?: CertOrientation;
   layout?: CertificateLayoutConfig | null;
   watermarkText?: string | null;
+  certType?: string | null;
+}
+
+function hexToRgb(hex: string) {
+  const clean = (hex || "").replace("#", "").trim();
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    return rgb(r, g, b);
+  }
+  return rgb(0.043, 0.165, 0.357);
 }
 
 async function fetchBytes(url: string): Promise<Uint8Array | null> {
@@ -298,90 +310,124 @@ export async function generateCertificatePdfBytes(
       recCenterX
     );
 
-    // 2. Project Title (หัวข้อโครงการ)
-    const projScale = layout.project.scale ?? 1;
-    const projCenterX = pageWidth * layout.project.x;
-    const projSize = 22 * projScale;
-    const projY = pageHeight * (1 - layout.project.y) - projSize * 0.85;
+    const isTraining = !item.certType || item.certType === "training";
 
-    drawCenteredBlock(
-      page,
-      toThaiDigits(item.projectName),
-      projY,
-      fontBold,
-      projSize,
-      contentMaxW,
-      navyInk,
-      1.18,
-      projCenterX
-    );
+    if (isTraining) {
+      // 2. Project Title (หัวข้อโครงการ)
+      const projScale = layout.project.scale ?? 1;
+      const projCenterX = pageWidth * layout.project.x;
+      const projSize = 22 * projScale;
+      const projY = pageHeight * (1 - layout.project.y) - projSize * 0.85;
 
-    // 3. Date, Duration (เวลาอบรม), Hours (จำนวนชั่วโมง), Location (สถานที่อบรม)
-    const dateScale = layout.dateBlock.scale ?? 1;
-    const dateCenterX = pageWidth * layout.dateBlock.x;
-    const dateFontSize = 19 * dateScale;
-    let dateY = pageHeight * (1 - layout.dateBlock.y) - dateFontSize * 0.85;
-
-    const dStart = formatThaiDate(item.dateStart, false);
-    const dEnd = item.dateEnd ? formatThaiDate(item.dateEnd, false) : "";
-    const tStart = (item.timeStart || "").trim();
-    const tEnd = (item.timeEnd || "").trim();
-    const timeRange =
-      tStart && tEnd
-        ? `เวลา ${toThaiDigits(tStart)} - ${toThaiDigits(tEnd)} น.`
-        : tStart
-          ? `เวลา ${toThaiDigits(tStart)} น.`
-          : "";
-    const idpNum = Number(item.idpHours || 0);
-    const idpText = idpNum > 0 ? `จำนวน ${toThaiDigits(idpNum)} ชั่วโมง` : "";
-
-    const dateLine = dStart
-      ? dEnd
-        ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}`
-        : `วันที่ ${dStart}`
-      : "";
-    const durationAndHours = [timeRange, idpText].filter(Boolean).join("  ");
-
-    if (dateLine) {
-      dateY = drawCenteredBlock(
-        page,
-        dateLine,
-        dateY,
-        fontBold,
-        dateFontSize,
-        contentMaxW,
-        darkInk,
-        1.15,
-        dateCenterX
-      );
-    }
-
-    if (durationAndHours) {
-      dateY = drawCenteredBlock(
-        page,
-        durationAndHours,
-        dateY - 2,
-        fontBold,
-        18.5 * dateScale,
-        contentMaxW,
-        darkInk,
-        1.15,
-        dateCenterX
-      );
-    }
-
-    if (item.trainingLocation) {
       drawCenteredBlock(
         page,
-        toThaiDigits(item.trainingLocation),
-        dateY - 2,
-        fontRegular,
-        18 * dateScale,
+        toThaiDigits(item.projectName),
+        projY,
+        fontBold,
+        projSize,
         contentMaxW,
-        darkInk,
-        1.15,
-        dateCenterX
+        navyInk,
+        1.18,
+        projCenterX
       );
+
+      // 3. Date, Duration (เวลาอบรม), Hours (จำนวนชั่วโมง), Location (สถานที่อบรม)
+      const dateScale = layout.dateBlock.scale ?? 1;
+      const dateCenterX = pageWidth * layout.dateBlock.x;
+      const dateFontSize = 19 * dateScale;
+      let dateY = pageHeight * (1 - layout.dateBlock.y) - dateFontSize * 0.85;
+
+      const dStart = formatThaiDate(item.dateStart, false);
+      const dEnd = item.dateEnd ? formatThaiDate(item.dateEnd, false) : "";
+      const tStart = (item.timeStart || "").trim();
+      const tEnd = (item.timeEnd || "").trim();
+      const timeRange =
+        tStart && tEnd
+          ? `เวลา ${toThaiDigits(tStart)} - ${toThaiDigits(tEnd)} น.`
+          : tStart
+            ? `เวลา ${toThaiDigits(tStart)} น.`
+            : "";
+      const idpNum = Number(item.idpHours || 0);
+      const idpText = idpNum > 0 ? `จำนวน ${toThaiDigits(idpNum)} ชั่วโมง` : "";
+
+      const dateLine = dStart
+        ? dEnd
+          ? `ระหว่างวันที่ ${dStart} ถึง ${dEnd}`
+          : `วันที่ ${dStart}`
+        : "";
+      const durationAndHours = [timeRange, idpText].filter(Boolean).join("  ");
+
+      if (dateLine) {
+        dateY = drawCenteredBlock(
+          page,
+          dateLine,
+          dateY,
+          fontBold,
+          dateFontSize,
+          contentMaxW,
+          darkInk,
+          1.15,
+          dateCenterX
+        );
+      }
+
+      if (durationAndHours) {
+        dateY = drawCenteredBlock(
+          page,
+          durationAndHours,
+          dateY - 2,
+          fontBold,
+          18.5 * dateScale,
+          contentMaxW,
+          darkInk,
+          1.15,
+          dateCenterX
+        );
+      }
+
+      if (item.trainingLocation) {
+        drawCenteredBlock(
+          page,
+          toThaiDigits(item.trainingLocation),
+          dateY - 2,
+          fontRegular,
+          18 * dateScale,
+          contentMaxW,
+          darkInk,
+          1.15,
+          dateCenterX
+        );
+      }
+    }
+
+    // Custom User-Added Text Boxes (for non-training certs or any custom text added)
+    const customTexts = Array.isArray(layout.customTexts) ? layout.customTexts : [];
+    for (const box of customTexts) {
+      const textContent = (box.text || "").trim();
+      if (!textContent) continue;
+      const boxFont = box.bold ? fontBold : fontRegular;
+      const boxSize = Math.max(10, Math.min(96, Number(box.fontSize || 24)));
+      const boxWidthPt =
+        pageWidth * Math.max(0.15, Math.min(0.95, Number(box.width || 0.7)));
+      const boxCenterX = pageWidth * Number(box.x ?? 0.5);
+      const boxLeftX = boxCenterX - boxWidthPt / 2;
+      const boxColor = hexToRgb(box.color || "#0b2a5b");
+      const lines = wrapTextLines(textContent, boxFont, boxSize, boxWidthPt);
+      let currY = pageHeight * (1 - Number(box.y ?? 0.5)) - boxSize * 0.85;
+      for (const line of lines) {
+        const lineW = boxFont.widthOfTextAtSize(line, boxSize);
+        let drawX = boxCenterX - lineW / 2;
+        if (box.align === "left") drawX = boxLeftX;
+        else if (box.align === "right") drawX = boxLeftX + boxWidthPt - lineW;
+        page.drawText(line, {
+          x: drawX,
+          y: currY,
+          size: boxSize,
+          font: boxFont,
+          color: boxColor,
+        });
+        currY -= boxSize * 1.2;
+      }
     }
 
     // 5. Signature & Signer Block (aspect-ratio preserved)

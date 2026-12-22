@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Eye,
   FileText,
@@ -20,13 +20,16 @@ import {
 } from "@/lib/pdf";
 import {
   CertificateLayoutConfig,
+  CustomTextBox,
   DraggableBlockKey,
+  getCustomFontCss,
   getDefaultLayout,
 } from "@/lib/certLayout";
 import { swalLoading, swalClose, swalError } from "@/lib/swal";
 
 export interface CertificateLivePreviewProps {
   orientation: CertOrientation;
+  certType?: string;
   templateUrl: string;
   backTemplateUrl?: string;
   projectName: string;
@@ -43,6 +46,8 @@ export interface CertificateLivePreviewProps {
   signerPosition3?: string | null;
   layout: CertificateLayoutConfig;
   onChangeLayout: (next: CertificateLayoutConfig) => void;
+  selectedCustomId?: string | null;
+  onSelectCustomId?: (id: string | null) => void;
 }
 
 const BLOCK_LABELS: Record<DraggableBlockKey, string> = {
@@ -62,7 +67,10 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const [testingPdf, setTestingPdf] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState<DraggableBlockKey>("recipient");
   const [draggingKey, setDraggingKey] = useState<DraggableBlockKey | null>(null);
+  const [draggingCustomId, setDraggingCustomId] = useState<string | null>(null);
+  const [resizingCustomId, setResizingCustomId] = useState<string | null>(null);
   const [snappedCenter, setSnappedCenter] = useState(false);
+  const [stageWidth, setStageWidth] = useState(540);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragOriginRef = useRef<{
@@ -71,10 +79,34 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
     startX: number;
     startY: number;
   } | null>(null);
+  const resizeOriginRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startWidth: number;
+    startFontSize: number;
+  } | null>(null);
 
   const isPortrait = props.orientation === "portrait";
+  const isTraining = !props.certType || props.certType === "training";
+  const pdfPageWidth = isPortrait ? 595.28 : 841.89;
+  const ptToPx = stageWidth / pdfPageWidth;
 
-  // Use entered form values, or graceful sample text when user hasn't typed yet
+  // Measure preview stage width for accurate WYSIWYG font size scaling
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 50) setStageWidth(w);
+    };
+    update();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, [isPortrait, side]);
+
   const sampleRecipient = "นายตัวอย่าง นามสมมติ";
   const displayProject =
     props.projectName.trim() || "โครงการเสริมสร้างความรู้การพัฒนางานศาลดิจิทัล";
@@ -105,6 +137,16 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       : `(${props.signerName})`
     : "(ชื่อผู้ลงนามรับรอง)";
 
+  const customTexts = layout.customTexts || [];
+
+  const updateCustomBox = (id: string, patch: Partial<CustomTextBox>) => {
+    const nextList = customTexts.map((b) =>
+      b.id === id ? { ...b, ...patch } : b
+    );
+    onChangeLayout({ ...layout, customTexts: nextList });
+  };
+
+  // --- Standard Block Dragging ---
   const handlePointerDown = (
     key: DraggableBlockKey,
     e: React.PointerEvent<HTMLDivElement>
@@ -113,6 +155,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     setSelectedBlock(key);
+    props.onSelectCustomId?.(null);
     setDraggingKey(key);
     dragOriginRef.current = {
       pointerX: e.clientX,
@@ -136,7 +179,6 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
     let nextX = clamp(dragOriginRef.current.startX + dx, 0.12, 0.88);
     const nextY = clamp(dragOriginRef.current.startY + dy, 0.04, 0.9);
 
-    // Magnetic snap to horizontal center (0.5)
     if (Math.abs(nextX - 0.5) < 0.018) {
       nextX = 0.5;
       setSnappedCenter(true);
@@ -159,11 +201,119 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setDraggingKey(null);
+    setDraggingCustomId(null);
+    setResizingCustomId(null);
     setSnappedCenter(false);
     dragOriginRef.current = null;
+    resizeOriginRef.current = null;
   };
 
+  // --- Custom Text Box Dragging ---
+  const handleCustomDragDown = (
+    box: CustomTextBox,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    props.onSelectCustomId?.(box.id);
+    setDraggingCustomId(box.id);
+    dragOriginRef.current = {
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX: box.x,
+      startY: box.y,
+    };
+  };
+
+  const handleCustomDragMove = (
+    box: CustomTextBox,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (draggingCustomId !== box.id || !dragOriginRef.current || !stageRef.current)
+      return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dx = (e.clientX - dragOriginRef.current.pointerX) / rect.width;
+    const dy = (e.clientY - dragOriginRef.current.pointerY) / rect.height;
+
+    let nextX = clamp(dragOriginRef.current.startX + dx, 0.08, 0.92);
+    const nextY = clamp(dragOriginRef.current.startY + dy, 0.03, 0.92);
+
+    if (Math.abs(nextX - 0.5) < 0.018) {
+      nextX = 0.5;
+      setSnappedCenter(true);
+    } else {
+      setSnappedCenter(false);
+    }
+
+    updateCustomBox(box.id, {
+      x: Number(nextX.toFixed(4)),
+      y: Number(nextY.toFixed(4)),
+    });
+  };
+
+  // --- Custom Text Box Proportional Resize (scales box width AND fontSize together!) ---
+  const handleCustomResizeDown = (
+    box: CustomTextBox,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    props.onSelectCustomId?.(box.id);
+    setResizingCustomId(box.id);
+    resizeOriginRef.current = {
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startWidth: box.width,
+      startFontSize: box.fontSize,
+    };
+  };
+
+  const handleCustomResizeMove = (
+    box: CustomTextBox,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (resizingCustomId !== box.id || !resizeOriginRef.current || !stageRef.current)
+      return;
+    e.stopPropagation();
+    const rect = stageRef.current.getBoundingClientRect();
+    if (!rect.width) return;
+
+    // Because box is centered around x, dragging right corner by dx changes width by 2*dx
+    const dxRatio = ((e.clientX - resizeOriginRef.current.pointerX) * 2) / rect.width;
+    const dyRatio = (e.clientY - resizeOriginRef.current.pointerY) / rect.height;
+    const delta = Math.abs(dxRatio) >= Math.abs(dyRatio) ? dxRatio : dyRatio * 1.4;
+
+    const nextWidth = clamp(resizeOriginRef.current.startWidth + delta, 0.16, 0.94);
+    const ratio = nextWidth / resizeOriginRef.current.startWidth;
+    const nextFontSize = clamp(
+      Math.round(resizeOriginRef.current.startFontSize * ratio),
+      12,
+      88
+    );
+
+    updateCustomBox(box.id, {
+      width: Number(nextWidth.toFixed(4)),
+      fontSize: nextFontSize,
+    });
+  };
+
+  const selectedCustomBox =
+    customTexts.find((b) => b.id === props.selectedCustomId) || null;
+
   const adjustScale = (delta: number) => {
+    if (selectedCustomBox) {
+      const nextSize = clamp(
+        Math.round(selectedCustomBox.fontSize + (delta > 0 ? 2 : -2)),
+        12,
+        88
+      );
+      updateCustomBox(selectedCustomBox.id, { fontSize: nextSize });
+      return;
+    }
     const curr = layout[selectedBlock].scale ?? 1;
     const nextScale = Number(clamp(curr + delta, 0.7, 1.45).toFixed(2));
     onChangeLayout({
@@ -178,11 +328,13 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       project: { ...layout.project, x: 0.5 },
       dateBlock: { ...layout.dateBlock, x: 0.5 },
       signature: { ...layout.signature, x: 0.5 },
+      customTexts: customTexts.map((b) => ({ ...b, x: 0.5 })),
     });
   };
 
   const handleResetLayout = () => {
-    onChangeLayout(getDefaultLayout(props.orientation));
+    const def = getDefaultLayout(props.orientation);
+    onChangeLayout({ ...def, customTexts });
   };
 
   const handleTestPdf = async () => {
@@ -194,11 +346,11 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           recipientName: sampleRecipient,
           projectName: displayProject,
           trainingLocation: displayLocation,
-          dateStart: effectiveDateStart,
-          dateEnd: props.dateEnd || null,
-          timeStart: props.timeStart || "",
-          timeEnd: props.timeEnd || "",
-          idpHours: props.idpHours || "6",
+          dateStart: isTraining ? effectiveDateStart : null,
+          dateEnd: isTraining ? props.dateEnd || null : null,
+          timeStart: isTraining ? props.timeStart || "" : "",
+          timeEnd: isTraining ? props.timeEnd || "" : "",
+          idpHours: isTraining ? props.idpHours || "6" : "0",
           templateUrl: props.templateUrl,
           backTemplateUrl: props.backTemplateUrl || null,
           signatureUrl: props.signatureUrl,
@@ -210,6 +362,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           orientation: props.orientation,
           layout,
           watermarkText: "ตัวอย่าง",
+          certType: props.certType || "training",
         },
       ]);
       swalClose();
@@ -225,7 +378,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   };
 
   const blockClass = (key: DraggableBlockKey) => {
-    const isSelected = selectedBlock === key;
+    const isSelected = !selectedCustomBox && selectedBlock === key;
     const isDragging = draggingKey === key;
     return `group absolute -translate-x-1/2 touch-none select-none rounded px-2 py-0.5 transition-shadow ${
       isDragging
@@ -242,7 +395,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gdms-navy800">
           <Eye className="w-4 h-4 text-gdms-gold" />
-          ตัวอย่างใบประกาศ ({isPortrait ? "แนวตั้ง A4" : "แนวนอน A4"}) — ลากจัดตำแหน่งได้
+          ตัวอย่างใบประกาศ ({isPortrait ? "แนวตั้ง A4" : "แนวนอน A4"}) — ลาก/ยืดหดจัดวางได้
         </span>
 
         <div className="flex items-center gap-1.5">
@@ -293,6 +446,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       <div className="flex-1 bg-gdms-navy900/95 rounded-xl p-3.5 flex items-center justify-center border border-gdms-gold/40 shadow-inner min-h-[340px]">
         <div
           ref={stageRef}
+          onClick={() => props.onSelectCustomId?.(null)}
           className={`relative bg-white shadow-2xl overflow-hidden select-none font-cert ${
             isPortrait
               ? "aspect-[210/297] w-full max-w-[340px]"
@@ -304,6 +458,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
               {/* Background Template */}
               {props.templateUrl ? (
                 <img
+                  key={props.templateUrl}
                   src={props.templateUrl}
                   alt="พื้นหลังใบประกาศ"
                   draggable={false}
@@ -335,7 +490,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 <div className="flex flex-col items-center text-center leading-tight">
                   <div
                     style={{
-                      fontSize: `${(isPortrait ? 18 : 21) * (layout.recipient.scale ?? 1)}px`,
+                      fontSize: `${(isPortrait ? 32 : 34) * (layout.recipient.scale ?? 1) * ptToPx}px`,
                     }}
                     className="font-bold text-gdms-navy800 tracking-wide"
                   >
@@ -344,71 +499,143 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 </div>
               </div>
 
-              {/* 2. Draggable Project Title (หัวข้อโครงการ) */}
-              <div
-                style={{
-                  left: `${layout.project.x * 100}%`,
-                  top: `${layout.project.y * 100}%`,
-                  width: "86%",
-                }}
-                onPointerDown={(e) => handlePointerDown("project", e)}
-                onPointerMove={(e) => handlePointerMove("project", e)}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className={blockClass("project")}
-                title="ลากเพื่อขยับตำแหน่งหัวข้อโครงการ"
-              >
-                <div className="flex flex-col items-center text-center leading-tight">
+              {/* 2 & 3. Training-Only Project Title + Date/Time/Hours/Location */}
+              {isTraining && (
+                <>
                   <div
                     style={{
-                      fontSize: `${(isPortrait ? 13 : 14) * (layout.project.scale ?? 1)}px`,
+                      left: `${layout.project.x * 100}%`,
+                      top: `${layout.project.y * 100}%`,
+                      width: "86%",
                     }}
-                    className="font-bold text-gdms-navy800 line-clamp-2"
+                    onPointerDown={(e) => handlePointerDown("project", e)}
+                    onPointerMove={(e) => handlePointerMove("project", e)}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    className={blockClass("project")}
+                    title="ลากเพื่อขยับตำแหน่งหัวข้อโครงการ"
                   >
-                    {toThaiDigits(displayProject)}
+                    <div className="flex flex-col items-center text-center leading-tight">
+                      <div
+                        style={{
+                          fontSize: `${22 * (layout.project.scale ?? 1) * ptToPx}px`,
+                        }}
+                        className="font-bold text-gdms-navy800 line-clamp-2"
+                      >
+                        {toThaiDigits(displayProject)}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* 3. Draggable Date / Duration / Hours / Location */}
-              <div
-                style={{
-                  left: `${layout.dateBlock.x * 100}%`,
-                  top: `${layout.dateBlock.y * 100}%`,
-                  width: "84%",
-                }}
-                onPointerDown={(e) => handlePointerDown("dateBlock", e)}
-                onPointerMove={(e) => handlePointerMove("dateBlock", e)}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className={blockClass("dateBlock")}
-                title="ลากเพื่อขยับตำแหน่งวันที่ ระยะเวลา จำนวนชั่วโมง และสถานที่"
-              >
-                <div className="flex flex-col items-center text-center leading-tight">
                   <div
-                    style={{ fontSize: `${11 * (layout.dateBlock.scale ?? 1)}px` }}
-                    className="font-bold text-gdms-ink"
+                    style={{
+                      left: `${layout.dateBlock.x * 100}%`,
+                      top: `${layout.dateBlock.y * 100}%`,
+                      width: "84%",
+                    }}
+                    onPointerDown={(e) => handlePointerDown("dateBlock", e)}
+                    onPointerMove={(e) => handlePointerMove("dateBlock", e)}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    className={blockClass("dateBlock")}
+                    title="ลากเพื่อขยับตำแหน่งวันที่ ระยะเวลา จำนวนชั่วโมง และสถานที่"
                   >
-                    {dateLine}
+                    <div className="flex flex-col items-center text-center leading-tight">
+                      <div
+                        style={{
+                          fontSize: `${19 * (layout.dateBlock.scale ?? 1) * ptToPx}px`,
+                        }}
+                        className="font-bold text-gdms-ink"
+                      >
+                        {dateLine}
+                      </div>
+                      {durationAndHours && (
+                        <div
+                          style={{
+                            fontSize: `${18.5 * (layout.dateBlock.scale ?? 1) * ptToPx}px`,
+                          }}
+                          className="font-bold text-gdms-ink mt-0.5"
+                        >
+                          {durationAndHours}
+                        </div>
+                      )}
+                      {displayLocation && (
+                        <div
+                          style={{
+                            fontSize: `${18 * (layout.dateBlock.scale ?? 1) * ptToPx}px`,
+                          }}
+                          className="text-gdms-ink mt-0.5 line-clamp-1"
+                        >
+                          {toThaiDigits(displayLocation)}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  {durationAndHours && (
+                </>
+              )}
+
+              {/* Custom Draggable & Proportinally Resizable Text Boxes */}
+              {customTexts.map((box) => {
+                const isSelected = props.selectedCustomId === box.id;
+                const isActive =
+                  draggingCustomId === box.id || resizingCustomId === box.id;
+                return (
+                  <div
+                    key={box.id}
+                    style={{
+                      left: `${box.x * 100}%`,
+                      top: `${box.y * 100}%`,
+                      width: `${box.width * 100}%`,
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onSelectCustomId?.(box.id);
+                    }}
+                    onPointerDown={(e) => handleCustomDragDown(box, e)}
+                    onPointerMove={(e) => handleCustomDragMove(box, e)}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    className={`group absolute -translate-x-1/2 touch-none select-none rounded px-1.5 py-0.5 transition-shadow ${
+                      isActive
+                        ? "cursor-grabbing ring-2 ring-gdms-gold bg-white/75 shadow-lg z-30"
+                        : isSelected
+                          ? "cursor-grab ring-2 ring-sky-500 bg-white/40 z-25"
+                          : "cursor-grab ring-1 ring-dashed ring-sky-400/70 hover:ring-gdms-gold hover:bg-white/25 z-20"
+                    }`}
+                    title="ลากเพื่อย้ายตำแหน่ง หรือดึงมุมขวาล่างเพื่อยืด-หดขนาดข้อความ"
+                  >
                     <div
-                      style={{ fontSize: `${10.8 * (layout.dateBlock.scale ?? 1)}px` }}
-                      className="font-bold text-gdms-ink mt-0.5"
+                      style={{
+                        fontFamily: getCustomFontCss(box.fontFamily),
+                        fontSize: `${box.fontSize * ptToPx}px`,
+                        fontWeight: box.bold ? 700 : 400,
+                        color: box.color || "#0b2a5b",
+                        textAlign: box.align || "center",
+                        lineHeight: 1.2,
+                      }}
+                      className="whitespace-pre-wrap break-words"
                     >
-                      {durationAndHours}
+                      {box.text || "(ข้อความว่าง)"}
                     </div>
-                  )}
-                  {displayLocation && (
+
+                    {/* Bottom-Right Proportional Resize Handle */}
                     <div
-                      style={{ fontSize: `${10.5 * (layout.dateBlock.scale ?? 1)}px` }}
-                      className="text-gdms-ink mt-0.5 line-clamp-1"
+                      onPointerDown={(e) => handleCustomResizeDown(box, e)}
+                      onPointerMove={(e) => handleCustomResizeMove(box, e)}
+                      onPointerUp={handlePointerUp}
+                      onPointerCancel={handlePointerUp}
+                      title="ลากเพื่อยืด/หดกล่องข้อความและปรับขนาดตัวอักษรตาม"
+                      className={`absolute -right-2 -bottom-2 w-4 h-4 rounded-sm border-2 border-white bg-gdms-gold shadow cursor-nwse-resize flex items-center justify-center transition ${
+                        isSelected || isActive
+                          ? "opacity-100 scale-100"
+                          : "opacity-0 group-hover:opacity-100"
+                      }`}
                     >
-                      {toThaiDigits(displayLocation)}
+                      <span className="w-1.5 h-1.5 border-r border-b border-white block" />
                     </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                );
+              })}
 
               {/* 4. Draggable Signature & Signer Block */}
               <div
@@ -483,6 +710,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
             <div className="absolute inset-0 bg-white">
               {props.backTemplateUrl ? (
                 <img
+                  key={props.backTemplateUrl}
                   src={props.backTemplateUrl}
                   alt="พื้นหลังด้านหลังใบประกาศ"
                   draggable={false}
@@ -497,13 +725,13 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                       className="w-12 h-12 rounded-full object-contain mb-2"
                     />
                     <div className="text-[12px] font-bold text-gdms-navy800">
-                      เอกสารรับรองการอบรมอิเล็กทรอนิกส์ (e-Certificate Verification)
+                      เอกสารรับรองอิเล็กทรอนิกส์ (e-Certificate Verification)
                     </div>
                     <div className="text-[10px] text-gdms-ink mt-1">
-                      ผู้ได้รับหนังสือรับรอง: {sampleRecipient}
+                      ผู้ได้รับประกาศนียบัตร: {sampleRecipient}
                     </div>
                     <div className="text-[9.5px] text-gdms-muted mt-0.5 line-clamp-2">
-                      โครงการ: {toThaiDigits(displayProject)}
+                      หัวข้อ: {toThaiDigits(displayProject)}
                     </div>
                   </div>
                 </div>
@@ -537,10 +765,21 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
         <div className="mt-2.5 bg-white border border-gdms-line rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 text-gdms-navy800 font-semibold">
             <Move className="w-3.5 h-3.5 text-gdms-gold shrink-0" />
-            <span>กำลังเลือก: {BLOCK_LABELS[selectedBlock]}</span>
-            <span className="font-mono text-[10px] text-gdms-muted">
-              ({Math.round((layout[selectedBlock].scale ?? 1) * 100)}%)
-            </span>
+            {selectedCustomBox ? (
+              <>
+                <span>กำลังเลือก: กล่องข้อความที่เพิ่มเอง</span>
+                <span className="font-mono text-[10px] text-gdms-muted">
+                  ({selectedCustomBox.fontSize} pt)
+                </span>
+              </>
+            ) : (
+              <>
+                <span>กำลังเลือก: {BLOCK_LABELS[selectedBlock]}</span>
+                <span className="font-mono text-[10px] text-gdms-muted">
+                  ({Math.round((layout[selectedBlock].scale ?? 1) * 100)}%)
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-1">

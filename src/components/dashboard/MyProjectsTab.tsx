@@ -23,6 +23,11 @@ import {
   Search,
   Trash2,
   ShieldCheck,
+  Type,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Bold,
 } from "lucide-react";
 import {
   supabase,
@@ -44,6 +49,11 @@ import { buildCertificateDataForAssignment } from "@/lib/certHelper";
 import { generateParticipantsReportPdfBytes } from "@/lib/participantsReportPdf";
 import {
   CertificateLayoutConfig,
+  CUSTOM_FONT_OPTIONS,
+  CustomTextAlign,
+  CustomTextBox,
+  CustomTextFont,
+  createDefaultCustomText,
   getDefaultLayout,
   parseLayoutConfig,
 } from "@/lib/certLayout";
@@ -101,10 +111,43 @@ export function MyProjectsTab({ user }: Props) {
   const [layoutConfig, setLayoutConfig] = useState<CertificateLayoutConfig>(() =>
     getDefaultLayout("landscape")
   );
+  const [selectedCustomId, setSelectedCustomId] = useState<string | null>(null);
 
   const handleChangeOrientation = (next: CertOrientation) => {
     setOrientation(next);
-    setLayoutConfig(getDefaultLayout(next));
+    setLayoutConfig((prev) => ({
+      ...getDefaultLayout(next),
+      customTexts: prev.customTexts || [],
+    }));
+  };
+
+  const handleAddCustomText = () => {
+    const curr = layoutConfig.customTexts || [];
+    const newBox = createDefaultCustomText(curr.length);
+    setLayoutConfig({
+      ...layoutConfig,
+      customTexts: [...curr, newBox],
+    });
+    setSelectedCustomId(newBox.id);
+  };
+
+  const handleUpdateCustomText = (id: string, patch: Partial<CustomTextBox>) => {
+    setLayoutConfig((prev) => ({
+      ...prev,
+      customTexts: (prev.customTexts || []).map((b) =>
+        b.id === id ? { ...b, ...patch } : b
+      ),
+    }));
+  };
+
+  const handleDeleteCustomText = (id: string) => {
+    setLayoutConfig((prev) => {
+      const next = (prev.customTexts || []).filter((b) => b.id !== id);
+      if (selectedCustomId === id) {
+        setSelectedCustomId(next[0]?.id || null);
+      }
+      return { ...prev, customTexts: next };
+    });
   };
 
   // New template upload state + live preview URLs (front & optional back)
@@ -198,51 +241,48 @@ export function MyProjectsTab({ user }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
-  // Clean up object URLs when modal closes or files change
-  useEffect(() => {
-    return () => {
-      if (newTplPreviewUrl) URL.revokeObjectURL(newTplPreviewUrl);
-    };
-  }, [newTplPreviewUrl]);
-
-  useEffect(() => {
-    return () => {
-      if (newTplBackPreviewUrl) URL.revokeObjectURL(newTplBackPreviewUrl);
-    };
-  }, [newTplBackPreviewUrl]);
-
+  // Use FileReader Data URLs for rock-solid instant preview (never prematurely revoked)
   const handleSelectNewTemplateBackFile = (file: File | null) => {
-    if (newTplBackPreviewUrl) URL.revokeObjectURL(newTplBackPreviewUrl);
     setNewTplBackFile(file);
     if (!file) {
       setNewTplBackPreviewUrl("");
       return;
     }
-    setNewTplBackPreviewUrl(URL.createObjectURL(file));
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setNewTplBackPreviewUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSelectNewTemplateFile = (file: File | null) => {
-    if (newTplPreviewUrl) URL.revokeObjectURL(newTplPreviewUrl);
     setNewTplFile(file);
     if (!file) {
       setNewTplPreviewUrl("");
       return;
     }
-    const url = URL.createObjectURL(file);
-    setNewTplPreviewUrl(url);
     if (!newTplName.trim()) {
       setNewTplName(file.name.replace(/\.[^.]+$/, ""));
     }
-    // Auto-detect landscape vs portrait from uploaded image dimensions
-    const img = new Image();
-    img.onload = () => {
-      if (img.naturalHeight > img.naturalWidth) {
-        handleChangeOrientation("portrait");
-      } else {
-        handleChangeOrientation("landscape");
-      }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      const dataUrl = reader.result;
+      setNewTplPreviewUrl(dataUrl);
+      // Auto-detect landscape vs portrait from uploaded image dimensions
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalHeight > img.naturalWidth) {
+          handleChangeOrientation("portrait");
+        } else {
+          handleChangeOrientation("landscape");
+        }
+      };
+      img.src = dataUrl;
     };
-    img.src = url;
+    reader.readAsDataURL(file);
   };
 
   const handleSelectExistingTemplate = (id: string) => {
@@ -429,18 +469,20 @@ export function MyProjectsTab({ user }: Props) {
           ? isManualAddAllowed(editingProject)
           : false;
 
+      const isTrainingType = certType === "training";
       const projectPayload = {
         _project_name: projectName.trim(),
-        _details_project: details.trim(),
-        _idp_count_hours: certType === "training" ? idpHours : idpHours || "0",
-        _training_location: location.trim(),
-        _date_start_training: dateStart || null,
-        _date_end_training: dateEnd || null,
-        _time_start: certType === "training" ? timeStart : "",
-        _time_end: certType === "training" ? timeEnd : "",
+        _details_project: isTrainingType ? details.trim() : "",
+        _idp_count_hours: isTrainingType ? idpHours || "0" : "0",
+        _training_location: isTrainingType ? location.trim() : "",
+        _date_start_training: isTrainingType ? dateStart || null : null,
+        _date_end_training: isTrainingType ? dateEnd || null : null,
+        _time_start: isTrainingType ? timeStart : "",
+        _time_end: isTrainingType ? timeEnd : "",
         _cert_template: finalTemplateId || null,
         _signature_id: signatureId || null,
-        _status_publish: finalRecipientsOnly ? "2" : statusPublish,
+        _status_publish:
+          !isTrainingType || finalRecipientsOnly ? "2" : statusPublish,
         _orientation: orientation,
         _layout_config: JSON.stringify(layoutConfig),
         _cert_back_image: finalBackImage,
@@ -1117,117 +1159,354 @@ export function MyProjectsTab({ user }: Props) {
                   <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
                     {certType === "training"
                       ? "ชื่อโครงการ / หลักสูตรอบรม *"
-                      : "หัวข้อ / ชื่อใบประกาศเกียรติคุณ *"}
+                      : "หัวข้อใบประกาศ (สำหรับแสดงในรายการระบบ) *"}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="เช่น โครงการเสริมสร้างความรู้การพัฒนางานศาลดิจิทัล"
+                    placeholder={
+                      certType === "training"
+                        ? "เช่น โครงการเสริมสร้างความรู้การพัฒนางานศาลดิจิทัล"
+                        : "เช่น ประกาศเกียรติคุณข้าราชการดีเด่น ประจำปี พ.ศ. 2569"
+                    }
                     value={projectName}
                     onChange={(e) => setProjectName(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                    รายละเอียด / หัวข้อกิจกรรม (แสดงบนใบประกาศ)
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="เช่น กิจกรรมเสวนาวิชาการ เรื่อง การใช้งานระบบอิเล็กทรอนิกส์..."
-                    value={details}
-                    onChange={(e) => setDetails(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                  />
-                </div>
+                {certType === "training" ? (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                        รายละเอียด / หัวข้อกิจกรรม (แสดงบนใบประกาศ)
+                      </label>
+                      <textarea
+                        rows={2}
+                        placeholder="เช่น กิจกรรมเสวนาวิชาการ เรื่อง การใช้งานระบบอิเล็กทรอนิกส์..."
+                        value={details}
+                        onChange={(e) => setDetails(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                      />
+                    </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      สถานที่อบรม
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="เช่น ห้องประชุมศาล..."
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      จำนวนชั่วโมง IDP
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={idpHours}
-                      onChange={(e) => setIdpHours(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      การเผยแพร่
-                    </label>
-                    <select
-                      value={statusPublish}
-                      onChange={(e) => setStatusPublish(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    >
-                      <option value="1">อนุญาตบุคคลภายนอกเข้าร่วมได้ (เผยแพร่)</option>
-                      <option value="2">เฉพาะเจ้าหน้าที่ในระบบ (ไม่เผยแพร่ภายนอก)</option>
-                    </select>
-                  </div>
-                </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          สถานที่อบรม
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="เช่น ห้องประชุมศาล..."
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          จำนวนชั่วโมง IDP
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={idpHours}
+                          onChange={(e) => setIdpHours(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-gdms-line focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          การเผยแพร่
+                        </label>
+                        <select
+                          value={statusPublish}
+                          onChange={(e) => setStatusPublish(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        >
+                          <option value="1">อนุญาตบุคคลภายนอกเข้าร่วมได้ (เผยแพร่)</option>
+                          <option value="2">เฉพาะเจ้าหน้าที่ในระบบ (ไม่เผยแพร่ภายนอก)</option>
+                        </select>
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      วันที่เริ่ม
-                    </label>
-                    <input
-                      type="date"
-                      value={dateStart}
-                      onChange={(e) => setDateStart(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          วันที่เริ่ม
+                        </label>
+                        <input
+                          type="date"
+                          value={dateStart}
+                          onChange={(e) => setDateStart(e.target.value)}
+                          className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          วันที่สิ้นสุด (ถ้ามี)
+                        </label>
+                        <input
+                          type="date"
+                          value={dateEnd}
+                          onChange={(e) => setDateEnd(e.target.value)}
+                          className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          เวลาเริ่ม
+                        </label>
+                        <input
+                          type="time"
+                          value={timeStart}
+                          onChange={(e) => setTimeStart(e.target.value)}
+                          className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
+                          เวลาสิ้นสุด
+                        </label>
+                        <input
+                          type="time"
+                          value={timeEnd}
+                          onChange={(e) => setTimeEnd(e.target.value)}
+                          className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* Custom Text Boxes Manager for Non-Training Certificates */
+                  <div className="p-3.5 bg-sky-50/70 rounded-xl border border-sky-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-gdms-navy800 flex items-center gap-1.5">
+                        <Type className="w-4 h-4 text-gdms-gold" />
+                        ข้อความบนใบประกาศ ({(layoutConfig.customTexts || []).length} กล่อง)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddCustomText}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gdms-navy800 hover:bg-gdms-navy900 text-white text-xs font-semibold transition border-b border-gdms-gold"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-gdms-goldSoft" /> เพิ่มข้อความ
+                      </button>
+                    </div>
+
+                    {(layoutConfig.customTexts || []).length === 0 ? (
+                      <p className="text-xs text-gdms-muted bg-white/80 rounded-lg p-3 border border-dashed border-sky-200 text-center">
+                        กดปุ่ม <strong>&ldquo;+ เพิ่มข้อความ&rdquo;</strong> เพื่อเพิ่มข้อความลงบนใบประกาศ สามารถปรับแบบอักษร ขนาด สี ชิดซ้าย/กลาง/ขวา ตัวหนา และลากยืด-หดกล่องข้อความบนตัวอย่างด้านขวาได้ทันที
+                      </p>
+                    ) : (
+                      <>
+                        {/* Box Selector Pills */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {(layoutConfig.customTexts || []).map((box, idx) => {
+                            const active = selectedCustomId === box.id;
+                            return (
+                              <button
+                                key={box.id}
+                                type="button"
+                                onClick={() => setSelectedCustomId(box.id)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition border ${
+                                  active
+                                    ? "bg-gdms-navy800 text-white border-gdms-navy800 shadow-xs"
+                                    : "bg-white text-gdms-navy800 border-gdms-line hover:bg-gdms-navy50"
+                                }`}
+                              >
+                                ข้อความ #{idx + 1}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Selected Custom Text Box Editor */}
+                        {(() => {
+                          const activeBox =
+                            (layoutConfig.customTexts || []).find(
+                              (b) => b.id === selectedCustomId
+                            ) || (layoutConfig.customTexts || [])[0];
+                          if (!activeBox) return null;
+                          return (
+                            <div className="bg-white rounded-xl border border-gdms-line p-3 space-y-2.5">
+                              <textarea
+                                rows={2}
+                                value={activeBox.text}
+                                onChange={(e) =>
+                                  handleUpdateCustomText(activeBox.id, {
+                                    text: e.target.value,
+                                  })
+                                }
+                                placeholder="พิมพ์ข้อความที่ต้องการแสดงบนใบประกาศ..."
+                                className="w-full px-3 py-2 rounded-lg border border-gdms-line text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                              />
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-gdms-muted mb-1">
+                                    แบบอักษร
+                                  </label>
+                                  <select
+                                    value={activeBox.fontFamily}
+                                    onChange={(e) =>
+                                      handleUpdateCustomText(activeBox.id, {
+                                        fontFamily: e.target.value as CustomTextFont,
+                                      })
+                                    }
+                                    className="w-full px-2.5 py-1.5 rounded-lg border border-gdms-line bg-white text-xs"
+                                  >
+                                    {CUSTOM_FONT_OPTIONS.map((f) => (
+                                      <option key={f.value} value={f.value}>
+                                        {f.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-gdms-muted mb-1">
+                                    ขนาดอักษร (pt) — หรือดึงมุมขวาล่างในตัวอย่าง
+                                  </label>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateCustomText(activeBox.id, {
+                                          fontSize: Math.max(12, activeBox.fontSize - 2),
+                                        })
+                                      }
+                                      className="px-2 py-1 rounded border border-gdms-line hover:bg-gdms-navy50 text-xs font-bold"
+                                    >
+                                      -
+                                    </button>
+                                    <input
+                                      type="number"
+                                      min={12}
+                                      max={88}
+                                      value={activeBox.fontSize}
+                                      onChange={(e) =>
+                                        handleUpdateCustomText(activeBox.id, {
+                                          fontSize: Math.max(
+                                            12,
+                                            Math.min(88, Number(e.target.value) || 24)
+                                          ),
+                                        })
+                                      }
+                                      className="w-full px-2 py-1 rounded-lg border border-gdms-line text-center text-xs font-mono"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateCustomText(activeBox.id, {
+                                          fontSize: Math.min(88, activeBox.fontSize + 2),
+                                        })
+                                      }
+                                      className="px-2 py-1 rounded border border-gdms-line hover:bg-gdms-navy50 text-xs font-bold"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gdms-line/60">
+                                {/* Alignment + Bold */}
+                                <div className="flex items-center gap-1">
+                                  {(
+                                    [
+                                      { v: "left", icon: AlignLeft, title: "ชิดซ้าย" },
+                                      { v: "center", icon: AlignCenter, title: "กึ่งกลาง" },
+                                      { v: "right", icon: AlignRight, title: "ชิดขวา" },
+                                    ] as Array<{
+                                      v: CustomTextAlign;
+                                      icon: typeof AlignLeft;
+                                      title: string;
+                                    }>
+                                  ).map(({ v, icon: Icon, title }) => (
+                                    <button
+                                      key={v}
+                                      type="button"
+                                      title={title}
+                                      onClick={() =>
+                                        handleUpdateCustomText(activeBox.id, { align: v })
+                                      }
+                                      className={`p-1.5 rounded-lg border transition ${
+                                        activeBox.align === v
+                                          ? "bg-gdms-navy800 text-white border-gdms-navy800"
+                                          : "bg-white text-gdms-navy800 border-gdms-line hover:bg-gdms-navy50"
+                                      }`}
+                                    >
+                                      <Icon className="w-3.5 h-3.5" />
+                                    </button>
+                                  ))}
+
+                                  <button
+                                    type="button"
+                                    title="ตัวหนา"
+                                    onClick={() =>
+                                      handleUpdateCustomText(activeBox.id, {
+                                        bold: !activeBox.bold,
+                                      })
+                                    }
+                                    className={`px-2 py-1.5 rounded-lg border text-xs font-bold transition flex items-center gap-1 ${
+                                      activeBox.bold
+                                        ? "bg-gdms-navy800 text-white border-gdms-navy800"
+                                        : "bg-white text-gdms-navy800 border-gdms-line hover:bg-gdms-navy50"
+                                    }`}
+                                  >
+                                    <Bold className="w-3.5 h-3.5" />
+                                    หนา
+                                  </button>
+                                </div>
+
+                                {/* Color Picker + Quick Swatches + Delete */}
+                                <div className="flex items-center gap-1.5">
+                                  {["#0b2a5b", "#1d2433", "#b8963e", "#b91c1c", "#ffffff"].map(
+                                    (c) => (
+                                      <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() =>
+                                          handleUpdateCustomText(activeBox.id, { color: c })
+                                        }
+                                        style={{ backgroundColor: c }}
+                                        className={`w-5 h-5 rounded-full border transition ${
+                                          activeBox.color === c
+                                            ? "ring-2 ring-sky-500 border-white scale-110"
+                                            : "border-slate-300"
+                                        }`}
+                                        title={`สี ${c}`}
+                                      />
+                                    )
+                                  )}
+                                  <input
+                                    type="color"
+                                    value={activeBox.color || "#0b2a5b"}
+                                    onChange={(e) =>
+                                      handleUpdateCustomText(activeBox.id, {
+                                        color: e.target.value,
+                                      })
+                                    }
+                                    className="w-6 h-6 rounded cursor-pointer border border-gdms-line"
+                                    title="เลือกสีตัวอักษรเอง"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCustomText(activeBox.id)}
+                                    className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
+                                    title="ลบกล่องข้อความนี้"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    )}
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      วันที่สิ้นสุด (ถ้ามี)
-                    </label>
-                    <input
-                      type="date"
-                      value={dateEnd}
-                      onChange={(e) => setDateEnd(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      เวลาเริ่ม
-                    </label>
-                    <input
-                      type="time"
-                      value={timeStart}
-                      onChange={(e) => setTimeStart(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gdms-navy800 mb-1">
-                      เวลาสิ้นสุด
-                    </label>
-                    <input
-                      type="time"
-                      value={timeEnd}
-                      onChange={(e) => setTimeEnd(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-gdms-line text-xs focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
-                    />
-                  </div>
-                </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1299,10 +1578,11 @@ export function MyProjectsTab({ user }: Props) {
                       </span>
                       <input
                         type="file"
-                        accept="image/png,image/jpeg"
-                        onChange={(e) =>
-                          handleSelectNewTemplateFile(e.target.files?.[0] || null)
-                        }
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => {
+                          handleSelectNewTemplateFile(e.target.files?.[0] || null);
+                          e.target.value = "";
+                        }}
                         className="hidden"
                       />
                     </label>
@@ -1340,10 +1620,11 @@ export function MyProjectsTab({ user }: Props) {
                     </span>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg"
-                      onChange={(e) =>
-                        handleSelectNewTemplateBackFile(e.target.files?.[0] || null)
-                      }
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => {
+                        handleSelectNewTemplateBackFile(e.target.files?.[0] || null);
+                        e.target.value = "";
+                      }}
                       className="hidden"
                     />
                   </label>
@@ -1377,6 +1658,7 @@ export function MyProjectsTab({ user }: Props) {
               <div className="lg:col-span-6 p-5 sm:p-6 bg-gdms-bg flex flex-col justify-between">
                 <CertificateLivePreview
                   orientation={orientation}
+                  certType={certType}
                   templateUrl={previewTemplateUrl}
                   backTemplateUrl={previewBackTemplateUrl}
                   projectName={projectName}
@@ -1393,6 +1675,8 @@ export function MyProjectsTab({ user }: Props) {
                   signerPosition3={selectedSignature?._signature_self_sign_position_3}
                   layout={layoutConfig}
                   onChangeLayout={setLayoutConfig}
+                  selectedCustomId={selectedCustomId}
+                  onSelectCustomId={setSelectedCustomId}
                 />
               </div>
             </form>

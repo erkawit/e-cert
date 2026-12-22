@@ -57,6 +57,10 @@ const ALLOWED_TABLES: Record<string, ReadonlySet<string>> = {
     "_orientation",
     "_layout_config",
     "_cert_back_image",
+    "_cert_type",
+    "_cert_type_label",
+    "_allow_manual_add",
+    "_recipients_only",
   ]),
   _user: new Set([
     "id",

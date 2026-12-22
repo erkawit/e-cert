@@ -9,6 +9,26 @@ export interface BlockPosition {
   scale?: number;
 }
 
+export type CustomTextAlign = "left" | "center" | "right";
+export type CustomTextFont = "THSarabun" | "Sarabun" | "NotoSansThai" | "Prompt";
+
+export interface CustomTextBox {
+  id: string;
+  text: string;
+  /** Horizontal center as ratio 0..1 of page width */
+  x: number;
+  /** Vertical top anchor as ratio 0..1 from top of page */
+  y: number;
+  /** Box width as ratio 0.15..0.95 of page width */
+  width: number;
+  /** Font size in PDF points (12 .. 96) */
+  fontSize: number;
+  fontFamily: CustomTextFont;
+  align: CustomTextAlign;
+  bold: boolean;
+  color: string;
+}
+
 export type DraggableBlockKey = "recipient" | "project" | "dateBlock" | "signature";
 
 export interface CertificateLayoutConfig {
@@ -16,6 +36,56 @@ export interface CertificateLayoutConfig {
   project: BlockPosition;
   dateBlock: BlockPosition;
   signature: BlockPosition;
+  customTexts?: CustomTextBox[];
+}
+
+export const CUSTOM_FONT_OPTIONS: Array<{
+  value: CustomTextFont;
+  label: string;
+  cssFamily: string;
+}> = [
+  {
+    value: "THSarabun",
+    label: "TH Sarabun (ราชการมาตรฐาน)",
+    cssFamily: "'THSarabun', 'Sarabun', sans-serif",
+  },
+  {
+    value: "Sarabun",
+    label: "Sarabun (สารบรรณสมัยใหม่)",
+    cssFamily: "'Sarabun', 'THSarabun', sans-serif",
+  },
+  {
+    value: "NotoSansThai",
+    label: "Noto Sans Thai (ตัวกลมอ่านง่าย)",
+    cssFamily: "'Noto Sans Thai', 'Sarabun', sans-serif",
+  },
+  {
+    value: "Prompt",
+    label: "Prompt (โมเดิร์นหัวข้อเด่น)",
+    cssFamily: "'Prompt', 'Sarabun', sans-serif",
+  },
+];
+
+export function getCustomFontCss(fontFamily?: CustomTextFont | string): string {
+  return (
+    CUSTOM_FONT_OPTIONS.find((f) => f.value === fontFamily)?.cssFamily ||
+    "'THSarabun', 'Sarabun', sans-serif"
+  );
+}
+
+export function createDefaultCustomText(index = 0): CustomTextBox {
+  return {
+    id: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text: index === 0 ? "ขอมอบประกาศนียบัตรนี้เพื่อเชิดชูเกียรติว่า" : "ข้อความเพิ่มเติม",
+    x: 0.5,
+    y: Math.min(0.65, 0.45 + index * 0.08),
+    width: 0.72,
+    fontSize: 24,
+    fontFamily: "THSarabun",
+    align: "center",
+    bold: true,
+    color: "#0b2a5b",
+  };
 }
 
 export function getDefaultLayout(orientation: CertOrientation): CertificateLayoutConfig {
@@ -25,6 +95,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
       project: { x: 0.5, y: 0.455, scale: 1 },
       dateBlock: { x: 0.5, y: 0.59, scale: 1 },
       signature: { x: 0.5, y: 0.72, scale: 1 },
+      customTexts: [],
     };
   }
   return {
@@ -32,6 +103,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
     project: { x: 0.5, y: 0.455, scale: 1 },
     dateBlock: { x: 0.5, y: 0.585, scale: 1 },
     signature: { x: 0.5, y: 0.695, scale: 1 },
+    customTexts: [],
   };
 }
 
@@ -48,6 +120,7 @@ export function parseLayoutConfig(
       project: { ...defaults.project, ...(parsed.project || {}) },
       dateBlock: { ...defaults.dateBlock, ...(parsed.dateBlock || {}) },
       signature: { ...defaults.signature, ...(parsed.signature || {}) },
+      customTexts: Array.isArray(parsed.customTexts) ? parsed.customTexts : [],
     };
   } catch {
     return defaults;

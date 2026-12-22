@@ -71,5 +71,6 @@ export async function buildCertificateDataForAssignment(
     verifyCode: assignment._verify_code || null,
     orientation,
     layout: parseLayoutConfig(project._layout_config, orientation),
+    certType: project._cert_type || "training",
   };
 }
