@@ -572,10 +572,13 @@ export async function generateCertificatePdfBytes(
     }
 
     // =========================================================================
-    // PAGE 2: BACK OF CERTIFICATE (Custom Back Image OR System-Generated + Bottom-Left QR/Barcode)
+    // PAGE 2: BACK OF CERTIFICATE (Only for Training Certificates)
     // =========================================================================
-    const backBgImg = item.backTemplateUrl ? await getImage(item.backTemplateUrl) : null;
-    if (rawCode || backBgImg) {
+    const backBgImg =
+      isTraining && item.backTemplateUrl
+        ? await getImage(item.backTemplateUrl)
+        : null;
+    if (isTraining && (rawCode || backBgImg)) {
       const backPage = pdfDoc.addPage([pageWidth, pageHeight]);
 
       if (backBgImg) {

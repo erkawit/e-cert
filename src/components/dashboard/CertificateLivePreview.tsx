@@ -68,13 +68,18 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const [side, setSide] = useState<"front" | "back">("front");
   const [imgLoadError, setImgLoadError] = useState(false);
   const [testingPdf, setTestingPdf] = useState(false);
+  const isTraining = !props.certType || props.certType === "training";
 
   // Auto-switch between front/back preview whenever user attaches a new front or back image
   useEffect(() => {
+    if (!isTraining) {
+      setSide("front");
+      return;
+    }
     if (props.previewSideTrigger?.side) {
       setSide(props.previewSideTrigger.side);
     }
-  }, [props.previewSideTrigger?.seq, props.previewSideTrigger?.side]);
+  }, [props.previewSideTrigger?.seq, props.previewSideTrigger?.side, isTraining]);
 
   // Reset image error state whenever URL changes
   useEffect(() => {
@@ -103,7 +108,6 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
 
   const dims = getPageDimensions(props.orientation);
   const isPortrait = dims.isPortrait;
-  const isTraining = !props.certType || props.certType === "training";
   const pdfPageWidth = dims.width;
   const ptToPx = stageWidth / pdfPageWidth;
 
@@ -415,31 +419,33 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
         </span>
 
         <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-md border border-gdms-line bg-white p-0.5 text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => setSide("front")}
-              className={`px-2.5 py-1 rounded transition ${
-                side === "front"
-                  ? "bg-gdms-navy800 text-white"
-                  : "text-gdms-muted hover:text-gdms-navy800"
-              }`}
-            >
-              ด้านหน้า
-            </button>
-            <button
-              type="button"
-              onClick={() => setSide("back")}
-              className={`px-2.5 py-1 rounded transition flex items-center gap-1 ${
-                side === "back"
-                  ? "bg-gdms-navy800 text-white"
-                  : "text-gdms-muted hover:text-gdms-navy800"
-              }`}
-            >
-              <QrCode className="w-3 h-3" />
-              ด้านหลัง
-            </button>
-          </div>
+          {isTraining && (
+            <div className="inline-flex rounded-md border border-gdms-line bg-white p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setSide("front")}
+                className={`px-2.5 py-1 rounded transition ${
+                  side === "front"
+                    ? "bg-gdms-navy800 text-white"
+                    : "text-gdms-muted hover:text-gdms-navy800"
+                }`}
+              >
+                ด้านหน้า
+              </button>
+              <button
+                type="button"
+                onClick={() => setSide("back")}
+                className={`px-2.5 py-1 rounded transition flex items-center gap-1 ${
+                  side === "back"
+                    ? "bg-gdms-navy800 text-white"
+                    : "text-gdms-muted hover:text-gdms-navy800"
+                }`}
+              >
+                <QrCode className="w-3 h-3" />
+                ด้านหลัง
+              </button>
+            </div>
+          )}
 
           <button
             type="button"

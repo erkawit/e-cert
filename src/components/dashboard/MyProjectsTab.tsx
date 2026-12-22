@@ -28,6 +28,7 @@ import {
   AlignCenter,
   AlignRight,
   Bold,
+  Copy,
 } from "lucide-react";
 import {
   supabase,
@@ -521,7 +522,7 @@ export function MyProjectsTab({ user }: Props) {
           !isTrainingType || finalRecipientsOnly ? "2" : statusPublish,
         _orientation: orientation,
         _layout_config: JSON.stringify(layoutConfig),
-        _cert_back_image: finalBackImage,
+        _cert_back_image: isTrainingType ? finalBackImage : null,
         _cert_type: certType,
         _cert_type_label: certType === "other" ? certTypeLabel.trim() || null : null,
         _allow_manual_add: finalAllowManualAdd ? "1" : "0",
@@ -562,6 +563,62 @@ export function MyProjectsTab({ user }: Props) {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDuplicateProject = async (p: ProjectRow) => {
+    const result = await Swal.fire({
+      title: "สำเนาโครงการใบประกาศ",
+      text: "ระบุชื่อโครงการใหม่สำหรับสำเนา (ระบบจะคัดลอกรูปแบบใบประกาศ ข้อความ ตำแหน่งจัดวาง ลายเซ็น และตั้งค่าต่างๆ ไปทั้งหมด)",
+      input: "text",
+      inputValue: `${p._project_name} (สำเนา)`,
+      inputPlaceholder: "ชื่อโครงการใหม่",
+      showCancelButton: true,
+      confirmButtonText: "สร้างสำเนา",
+      cancelButtonText: "ยกเลิก",
+      confirmButtonColor: "#0b2a5b",
+      inputValidator: (val) => {
+        if (!val || !val.trim()) return "กรุณาระบุชื่อโครงการ";
+        return null;
+      },
+    });
+    if (!result.isConfirmed || !result.value) return;
+
+    const newName = String(result.value).trim();
+    swalLoading("กำลังสร้างสำเนาโครงการ...", newName);
+    try {
+      const { error } = await supabase.from("_project").insert({
+        _project_name: newName,
+        _details_project: p._details_project || "",
+        _idp_count_hours: p._idp_count_hours || "0",
+        _training_location: p._training_location || "",
+        _user_create: String(user.id),
+        _date_start_training: p._date_start_training || null,
+        _date_end_training: p._date_end_training || null,
+        _time_start: p._time_start || "",
+        _time_end: p._time_end || "",
+        _cert_template: p._cert_template || null,
+        _signature_id: p._signature_id || null,
+        _status_publish: p._status_publish || "2",
+        _orientation: p._orientation || "landscape",
+        _layout_config: p._layout_config || null,
+        _cert_back_image: p._cert_back_image || null,
+        _cert_type: p._cert_type || "training",
+        _cert_type_label: p._cert_type_label || null,
+        _allow_manual_add: isAdmin ? p._allow_manual_add || "0" : "0",
+        _recipients_only: isAdmin ? p._recipients_only || "0" : "0",
+      });
+      if (error) {
+        swalError("สำเนาโครงการไม่สำเร็จ", error.message);
+        return;
+      }
+      await loadData(true);
+      swalSuccess("สำเนาโครงการเรียบร้อยแล้ว", `สร้าง "${newName}" เรียบร้อย`);
+    } catch (err) {
+      swalError(
+        "สำเนาโครงการไม่สำเร็จ",
+        err instanceof Error ? err.message : String(err)
+      );
     }
   };
 
@@ -996,6 +1053,15 @@ export function MyProjectsTab({ user }: Props) {
                       )}
                       พิมพ์ตัวอย่างใบประกาศ
                     </button>
+                    {canEdit && (
+                      <button
+                        onClick={() => handleDuplicateProject(p)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-xs font-semibold transition"
+                        title="สร้างสำเนาโครงการนี้ (คัดลอกรูปแบบใบประกาศและข้อความทั้งหมด)"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-sky-600" /> สำเนา
+                      </button>
+                    )}
                     {canEdit && (
                       <button
                         onClick={() => openEditModal(p)}
@@ -1667,59 +1733,61 @@ export function MyProjectsTab({ user }: Props) {
                   )}
                 </div>
 
-                {/* Project-specific Back-Side Image (Used immediately for THIS project only) */}
-                <div className="p-3.5 bg-white rounded-xl border border-gdms-line space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-gdms-navy800 flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-gdms-navy600" />
-                      แนบภาพด้านหลังใบประกาศสำหรับโครงการนี้ (ไม่บังคับ)
-                    </label>
-                    {(newTplBackFile || existingBackImageUrl) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSelectNewTemplateBackFile(null);
-                          setExistingBackImageUrl("");
+                {/* Project-specific Back-Side Image (Training Certificates Only) */}
+                {certType === "training" && (
+                  <div className="p-3.5 bg-white rounded-xl border border-gdms-line space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-gdms-navy800 flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-gdms-navy600" />
+                        แนบภาพด้านหลังใบประกาศสำหรับโครงการนี้ (ไม่บังคับ)
+                      </label>
+                      {(newTplBackFile || existingBackImageUrl) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectNewTemplateBackFile(null);
+                            setExistingBackImageUrl("");
+                          }}
+                          className="text-[11px] text-gdms-danger hover:underline font-medium"
+                        >
+                          ลบภาพด้านหลัง
+                        </button>
+                      )}
+                    </div>
+                    <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gdms-navy50 border border-dashed border-gdms-navy600/40 hover:bg-gdms-navy100/60 text-gdms-navy800 text-xs font-semibold cursor-pointer transition">
+                      <Upload className="w-3.5 h-3.5 text-gdms-gold" />
+                      <span className="truncate">
+                        {newTplBackFile
+                          ? `แนบใหม่: ${newTplBackFile.name}`
+                          : existingBackImageUrl
+                            ? "มีภาพด้านหลังเดิมอยู่แล้ว (คลิกเพื่อเปลี่ยนภาพใหม่)"
+                            : "เลือกภาพด้านหลัง (JPG/PNG) — หากไม่แนบ ระบบจะสร้างด้านหลังมาตรฐานให้อัตโนมัติ"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => {
+                          const picked = e.target.files?.[0] || null;
+                          if (picked) handleSelectNewTemplateBackFile(picked);
+                          e.currentTarget.value = "";
                         }}
-                        className="text-[11px] text-gdms-danger hover:underline font-medium"
-                      >
-                        ลบภาพด้านหลัง
-                      </button>
+                        className="hidden"
+                      />
+                    </label>
+                    {newTplBackPreviewUrl && (
+                      <div className="flex items-center gap-2.5 pt-1">
+                        <img
+                          src={newTplBackPreviewUrl}
+                          alt="ตัวอย่างภาพด้านหลัง"
+                          className="h-12 w-16 object-cover rounded border border-gdms-gold/60 bg-white shadow-xs"
+                        />
+                        <span className="text-[11px] text-emerald-700 font-medium">
+                          โหลดภาพด้านหลังเรียบร้อยแล้ว (แสดงตัวอย่างด้านขวา)
+                        </span>
+                      </div>
                     )}
                   </div>
-                  <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gdms-navy50 border border-dashed border-gdms-navy600/40 hover:bg-gdms-navy100/60 text-gdms-navy800 text-xs font-semibold cursor-pointer transition">
-                    <Upload className="w-3.5 h-3.5 text-gdms-gold" />
-                    <span className="truncate">
-                      {newTplBackFile
-                        ? `แนบใหม่: ${newTplBackFile.name}`
-                        : existingBackImageUrl
-                          ? "มีภาพด้านหลังเดิมอยู่แล้ว (คลิกเพื่อเปลี่ยนภาพใหม่)"
-                          : "เลือกภาพด้านหลัง (JPG/PNG) — หากไม่แนบ ระบบจะสร้างด้านหลังมาตรฐานให้อัตโนมัติ"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => {
-                        const picked = e.target.files?.[0] || null;
-                        if (picked) handleSelectNewTemplateBackFile(picked);
-                        e.currentTarget.value = "";
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-                  {newTplBackPreviewUrl && (
-                    <div className="flex items-center gap-2.5 pt-1">
-                      <img
-                        src={newTplBackPreviewUrl}
-                        alt="ตัวอย่างภาพด้านหลัง"
-                        className="h-12 w-16 object-cover rounded border border-gdms-gold/60 bg-white shadow-xs"
-                      />
-                      <span className="text-[11px] text-emerald-700 font-medium">
-                        โหลดภาพด้านหลังเรียบร้อยแล้ว (แสดงตัวอย่างด้านขวา)
-                      </span>
-                    </div>
-                  )}
-                </div>
+                )}
 
                 {/* Action Buttons */}
                 <div className="flex justify-end gap-2.5 pt-3 border-t border-gdms-line">
