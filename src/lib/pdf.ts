@@ -28,7 +28,7 @@ export function getPageDimensions(orientation?: CertOrientation | string | null)
       height: 841.89,
       contentMaxW: 475,
       isPortrait: true,
-      aspectClass: "aspect-[210/297] w-full max-w-[340px]",
+      maxPreviewWidth: 340,
       label: "แนวตั้ง (A4)",
     };
   }
@@ -39,7 +39,7 @@ export function getPageDimensions(orientation?: CertOrientation | string | null)
       height: 600,
       contentMaxW: 680,
       isPortrait: false,
-      aspectClass: "aspect-[4/3] w-full max-w-[520px]",
+      maxPreviewWidth: 520,
       label: "แนวนอน 4:3",
     };
   }
@@ -50,7 +50,7 @@ export function getPageDimensions(orientation?: CertOrientation | string | null)
       height: 540,
       contentMaxW: 820,
       isPortrait: false,
-      aspectClass: "aspect-[16/9] w-full max-w-[560px]",
+      maxPreviewWidth: 560,
       label: "แนวนอน 16:9",
     };
   }
@@ -60,7 +60,7 @@ export function getPageDimensions(orientation?: CertOrientation | string | null)
     height: 595.28,
     contentMaxW: 700,
     isPortrait: false,
-    aspectClass: "aspect-[297/210] w-full max-w-[540px]",
+    maxPreviewWidth: 540,
     label: "แนวนอน A4",
   };
 }

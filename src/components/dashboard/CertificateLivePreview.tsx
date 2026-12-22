@@ -463,7 +463,12 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
         <div
           ref={stageRef}
           onClick={() => props.onSelectCustomId?.(null)}
-          className={`relative bg-white shadow-2xl overflow-hidden select-none font-cert ${dims.aspectClass}`}
+          style={{
+            aspectRatio: `${dims.width} / ${dims.height}`,
+            width: "100%",
+            maxWidth: `${dims.maxPreviewWidth}px`,
+          }}
+          className="relative bg-white shadow-2xl overflow-hidden select-none font-cert"
         >
           {side === "front" ? (
             <>
