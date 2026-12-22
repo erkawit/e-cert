@@ -156,6 +156,10 @@ export function MyProjectsTab({ user }: Props) {
   const [newTplBackFile, setNewTplBackFile] = useState<File | null>(null);
   const [newTplBackPreviewUrl, setNewTplBackPreviewUrl] = useState<string>("");
   const [newTplName, setNewTplName] = useState("");
+  const [previewSideTrigger, setPreviewSideTrigger] = useState<{
+    side: "front" | "back";
+    seq: number;
+  } | null>(null);
 
   // Participants / Recipients modal
   const [viewingProject, setViewingProject] = useState<ProjectRow | null>(null);
@@ -241,7 +245,7 @@ export function MyProjectsTab({ user }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
-  // Use FileReader Data URLs for rock-solid instant preview (never prematurely revoked)
+  // Use FileReader Data URLs (with ObjectURL fallback) and auto-switch preview side
   const handleSelectNewTemplateBackFile = (file: File | null) => {
     setNewTplBackFile(file);
     if (!file) {
@@ -250,9 +254,22 @@ export function MyProjectsTab({ user }: Props) {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setNewTplBackPreviewUrl(reader.result);
-      }
+      const url =
+        typeof reader.result === "string"
+          ? reader.result
+          : URL.createObjectURL(file);
+      setNewTplBackPreviewUrl(url);
+      setPreviewSideTrigger((prev) => ({
+        side: "back",
+        seq: (prev?.seq || 0) + 1,
+      }));
+    };
+    reader.onerror = () => {
+      setNewTplBackPreviewUrl(URL.createObjectURL(file));
+      setPreviewSideTrigger((prev) => ({
+        side: "back",
+        seq: (prev?.seq || 0) + 1,
+      }));
     };
     reader.readAsDataURL(file);
   };
@@ -266,12 +283,12 @@ export function MyProjectsTab({ user }: Props) {
     if (!newTplName.trim()) {
       setNewTplName(file.name.replace(/\.[^.]+$/, ""));
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") return;
-      const dataUrl = reader.result;
-      setNewTplPreviewUrl(dataUrl);
-      // Auto-detect landscape vs portrait from uploaded image dimensions
+    const applyPreview = (url: string) => {
+      setNewTplPreviewUrl(url);
+      setPreviewSideTrigger((prev) => ({
+        side: "front",
+        seq: (prev?.seq || 0) + 1,
+      }));
       const img = new Image();
       img.onload = () => {
         if (img.naturalHeight > img.naturalWidth) {
@@ -280,7 +297,18 @@ export function MyProjectsTab({ user }: Props) {
           handleChangeOrientation("landscape");
         }
       };
-      img.src = dataUrl;
+      img.src = url;
+    };
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        applyPreview(reader.result);
+      } else {
+        applyPreview(URL.createObjectURL(file));
+      }
+    };
+    reader.onerror = () => {
+      applyPreview(URL.createObjectURL(file));
     };
     reader.readAsDataURL(file);
   };
@@ -1580,13 +1608,26 @@ export function MyProjectsTab({ user }: Props) {
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         onChange={(e) => {
-                          handleSelectNewTemplateFile(e.target.files?.[0] || null);
-                          e.target.value = "";
+                          const picked = e.target.files?.[0] || null;
+                          if (picked) handleSelectNewTemplateFile(picked);
+                          e.currentTarget.value = "";
                         }}
                         className="hidden"
                       />
                     </label>
                   </div>
+                  {newTplPreviewUrl && (
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <img
+                        src={newTplPreviewUrl}
+                        alt="ตัวอย่างภาพด้านหน้า"
+                        className="h-12 w-16 object-cover rounded border border-gdms-gold/60 bg-white shadow-xs"
+                      />
+                      <span className="text-[11px] text-emerald-700 font-medium">
+                        โหลดภาพด้านหน้าเรียบร้อยแล้ว (แสดงตัวอย่างด้านขวา)
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Project-specific Back-Side Image (Used immediately for THIS project only) */}
@@ -1622,12 +1663,25 @@ export function MyProjectsTab({ user }: Props) {
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       onChange={(e) => {
-                        handleSelectNewTemplateBackFile(e.target.files?.[0] || null);
-                        e.target.value = "";
+                        const picked = e.target.files?.[0] || null;
+                        if (picked) handleSelectNewTemplateBackFile(picked);
+                        e.currentTarget.value = "";
                       }}
                       className="hidden"
                     />
                   </label>
+                  {newTplBackPreviewUrl && (
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <img
+                        src={newTplBackPreviewUrl}
+                        alt="ตัวอย่างภาพด้านหลัง"
+                        className="h-12 w-16 object-cover rounded border border-gdms-gold/60 bg-white shadow-xs"
+                      />
+                      <span className="text-[11px] text-emerald-700 font-medium">
+                        โหลดภาพด้านหลังเรียบร้อยแล้ว (แสดงตัวอย่างด้านขวา)
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Action Buttons */}
@@ -1677,6 +1731,7 @@ export function MyProjectsTab({ user }: Props) {
                   onChangeLayout={setLayoutConfig}
                   selectedCustomId={selectedCustomId}
                   onSelectCustomId={setSelectedCustomId}
+                  previewSideTrigger={previewSideTrigger}
                 />
               </div>
             </form>

@@ -48,6 +48,7 @@ export interface CertificateLivePreviewProps {
   onChangeLayout: (next: CertificateLayoutConfig) => void;
   selectedCustomId?: string | null;
   onSelectCustomId?: (id: string | null) => void;
+  previewSideTrigger?: { side: "front" | "back"; seq: number } | null;
 }
 
 const BLOCK_LABELS: Record<DraggableBlockKey, string> = {
@@ -64,7 +65,20 @@ function clamp(v: number, min: number, max: number) {
 export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const { layout, onChangeLayout } = props;
   const [side, setSide] = useState<"front" | "back">("front");
+  const [imgLoadError, setImgLoadError] = useState(false);
   const [testingPdf, setTestingPdf] = useState(false);
+
+  // Auto-switch between front/back preview whenever user attaches a new front or back image
+  useEffect(() => {
+    if (props.previewSideTrigger?.side) {
+      setSide(props.previewSideTrigger.side);
+    }
+  }, [props.previewSideTrigger?.seq, props.previewSideTrigger?.side]);
+
+  // Reset image error state whenever URL changes
+  useEffect(() => {
+    setImgLoadError(false);
+  }, [props.templateUrl, props.backTemplateUrl, side]);
   const [selectedBlock, setSelectedBlock] = useState<DraggableBlockKey>("recipient");
   const [draggingKey, setDraggingKey] = useState<DraggableBlockKey | null>(null);
   const [draggingCustomId, setDraggingCustomId] = useState<string | null>(null);
@@ -456,16 +470,23 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           {side === "front" ? (
             <>
               {/* Background Template */}
-              {props.templateUrl ? (
+              {props.templateUrl && !imgLoadError ? (
                 <img
-                  key={props.templateUrl}
+                  key={`front-${props.templateUrl.length}-${props.templateUrl.slice(0, 48)}`}
                   src={props.templateUrl}
                   alt="พื้นหลังใบประกาศ"
                   draggable={false}
-                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                  onError={() => setImgLoadError(true)}
+                  className="absolute inset-0 w-full h-full object-fill pointer-events-none z-0"
                 />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-white via-gdms-navy50 to-amber-50/40 border-[6px] border-double border-gdms-gold/50 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-br from-white via-gdms-navy50 to-amber-50/40 border-[6px] border-double border-gdms-gold/50 pointer-events-none z-0 flex items-end justify-center pb-3">
+                  {imgLoadError && (
+                    <span className="text-[10px] text-rose-600 bg-white/90 px-2 py-0.5 rounded border border-rose-200">
+                      ไม่สามารถโหลดภาพพื้นหลังนี้ได้ กรุณาลองเลือกไฟล์ภาพใหม่ (JPG/PNG)
+                    </span>
+                  )}
+                </div>
               )}
 
               {/* Center Snap Vertical Guide Line */}
@@ -708,13 +729,14 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
           ) : (
             /* Back Page Preview (Custom Back Image OR System-Generated) */
             <div className="absolute inset-0 bg-white">
-              {props.backTemplateUrl ? (
+              {props.backTemplateUrl && !imgLoadError ? (
                 <img
-                  key={props.backTemplateUrl}
+                  key={`back-${props.backTemplateUrl.length}-${props.backTemplateUrl.slice(0, 48)}`}
                   src={props.backTemplateUrl}
                   alt="พื้นหลังด้านหลังใบประกาศ"
                   draggable={false}
-                  className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                  onError={() => setImgLoadError(true)}
+                  className="absolute inset-0 w-full h-full object-fill pointer-events-none z-0"
                 />
               ) : (
                 <div className="absolute inset-0 p-[4%]">
