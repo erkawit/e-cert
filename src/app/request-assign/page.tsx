@@ -52,7 +52,9 @@ export default function RequestAssignPage() {
 
       const { data } = await req;
       const visible = ((data as ProjectRow[]) || []).filter(
-        (p) => String(p._recipients_only || "0") !== "1"
+        (p) =>
+          String(p._recipients_only || "0") !== "1" &&
+          String(p._allow_manual_add || "0") !== "1"
       );
       setProjects(visible);
     } finally {

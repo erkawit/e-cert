@@ -19,6 +19,7 @@ import { checkJoinEligibility } from "@/lib/joinEligibility";
 import {
   getCertTypeDisplayLabel,
   getCertTypeOption,
+  isManualAddAllowed,
   isRecipientsOnlyProject,
   isTrainingCert,
 } from "@/lib/certTypes";
@@ -85,6 +86,13 @@ export function TrainingListTab({ user }: Props) {
   }, [user.id]);
 
   const handleJoin = async (project: ProjectRow) => {
+    if (isManualAddAllowed(project) || isRecipientsOnlyProject(project)) {
+      swalWarning(
+        "ไม่เปิดให้ลงทะเบียนเข้าร่วมเอง",
+        "โครงการนี้กำหนดให้ผู้สร้างโครงการเป็นผู้เพิ่มรายชื่อผู้ได้รับใบประกาศด้วยตนเอง"
+      );
+      return;
+    }
     const joinElig = checkJoinEligibility(project);
     if (!joinElig.canJoin) {
       swalWarning("หมดเขตเข้าร่วมอบรม", joinElig.reason);
@@ -290,6 +298,7 @@ export function TrainingListTab({ user }: Props) {
                 const joinElig = checkJoinEligibility(p);
                 const canUserPrint = elig.canPrint;
                 const recipientsOnly = isRecipientsOnlyProject(p);
+                const manualAddOnly = isManualAddAllowed(p);
                 return (
                   <tr key={p.id} className="hover:bg-gdms-navy50/50 transition">
                     <td className="px-4 py-3 text-gdms-muted">{idx + 1}</td>
@@ -347,12 +356,22 @@ export function TrainingListTab({ user }: Props) {
                       ) : (
                         <button
                           onClick={() => handleJoin(p)}
-                          disabled={isBusy || !joinElig.canJoin}
-                          title={!joinElig.canJoin ? joinElig.reason : "เข้าร่วมอบรม"}
+                          disabled={isBusy || !joinElig.canJoin || manualAddOnly}
+                          title={
+                            manualAddOnly
+                              ? "โครงการนี้กำหนดให้ผู้สร้างโครงการเพิ่มรายชื่อผู้ได้รับใบประกาศด้วยตนเอง"
+                              : !joinElig.canJoin
+                                ? joinElig.reason
+                                : "เข้าร่วมอบรม"
+                          }
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gdms-navy800 hover:bg-gdms-navy900 text-white rounded-lg text-xs font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed border-b border-gdms-gold"
                         >
                           {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5 text-gdms-goldSoft" />}
-                          {joinElig.canJoin ? "เข้าร่วมอบรม" : "หมดเขตเข้าร่วม"}
+                          {manualAddOnly
+                            ? "เข้าร่วมอบรม"
+                            : joinElig.canJoin
+                              ? "เข้าร่วมอบรม"
+                              : "หมดเขตเข้าร่วม"}
                         </button>
                       )}
 

@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
 
     // 2. Load project & check September 30 fiscal-year registration deadline
     const projRes = await pool.query(
-      `SELECT id, _project_name, _date_start_training, _date_end_training, _recipients_only
+      `SELECT id, _project_name, _date_start_training, _date_end_training, _recipients_only, _allow_manual_add
        FROM _project
        WHERE id = $1
        LIMIT 1`,
@@ -76,7 +76,10 @@ export async function POST(req: NextRequest) {
     }
 
     const project = projRes.rows[0];
-    if (String(project._recipients_only || "0") === "1") {
+    if (
+      String(project._recipients_only || "0") === "1" ||
+      String(project._allow_manual_add || "0") === "1"
+    ) {
       return NextResponse.json(
         {
           ok: false,
