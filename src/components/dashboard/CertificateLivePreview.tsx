@@ -16,6 +16,7 @@ import { formatThaiDate, toThaiDigits } from "@/lib/thai";
 import {
   CertOrientation,
   generateCertificatePdfBytes,
+  getPageDimensions,
   openPdfInNewTab,
 } from "@/lib/pdf";
 import {
@@ -100,9 +101,10 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
     startFontSize: number;
   } | null>(null);
 
-  const isPortrait = props.orientation === "portrait";
+  const dims = getPageDimensions(props.orientation);
+  const isPortrait = dims.isPortrait;
   const isTraining = !props.certType || props.certType === "training";
-  const pdfPageWidth = isPortrait ? 595.28 : 841.89;
+  const pdfPageWidth = dims.width;
   const ptToPx = stageWidth / pdfPageWidth;
 
   // Measure preview stage width for accurate WYSIWYG font size scaling
@@ -409,7 +411,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gdms-navy800">
           <Eye className="w-4 h-4 text-gdms-gold" />
-          ตัวอย่างใบประกาศ ({isPortrait ? "แนวตั้ง A4" : "แนวนอน A4"}) — ลาก/ยืดหดจัดวางได้
+          ตัวอย่างใบประกาศ ({dims.label}) — ลาก/ยืดหดจัดวางได้
         </span>
 
         <div className="flex items-center gap-1.5">
@@ -461,11 +463,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
         <div
           ref={stageRef}
           onClick={() => props.onSelectCustomId?.(null)}
-          className={`relative bg-white shadow-2xl overflow-hidden select-none font-cert ${
-            isPortrait
-              ? "aspect-[210/297] w-full max-w-[340px]"
-              : "aspect-[297/210] w-full max-w-[540px]"
-          }`}
+          className={`relative bg-white shadow-2xl overflow-hidden select-none font-cert ${dims.aspectClass}`}
         >
           {side === "front" ? (
             <>

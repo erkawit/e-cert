@@ -6,7 +6,64 @@ import { formatThaiDate, toThaiDigits } from "./thai";
 import { formatVerifyCode, normalizeVerifyCode } from "./verifyCode";
 import { CertificateLayoutConfig, getDefaultLayout } from "./certLayout";
 
-export type CertOrientation = "landscape" | "portrait";
+export type CertOrientation =
+  | "landscape"
+  | "landscape-4-3"
+  | "landscape-16-9"
+  | "portrait";
+
+export function normalizeOrientation(raw?: string | null): CertOrientation {
+  if (raw === "portrait") return "portrait";
+  if (raw === "landscape-4-3") return "landscape-4-3";
+  if (raw === "landscape-16-9") return "landscape-16-9";
+  return "landscape";
+}
+
+export function getPageDimensions(orientation?: CertOrientation | string | null) {
+  const norm = normalizeOrientation(orientation);
+  if (norm === "portrait") {
+    return {
+      orientation: norm as CertOrientation,
+      width: 595.28,
+      height: 841.89,
+      contentMaxW: 475,
+      isPortrait: true,
+      aspectClass: "aspect-[210/297] w-full max-w-[340px]",
+      label: "แนวตั้ง (A4)",
+    };
+  }
+  if (norm === "landscape-4-3") {
+    return {
+      orientation: norm as CertOrientation,
+      width: 800,
+      height: 600,
+      contentMaxW: 680,
+      isPortrait: false,
+      aspectClass: "aspect-[4/3] w-full max-w-[520px]",
+      label: "แนวนอน 4:3",
+    };
+  }
+  if (norm === "landscape-16-9") {
+    return {
+      orientation: norm as CertOrientation,
+      width: 960,
+      height: 540,
+      contentMaxW: 820,
+      isPortrait: false,
+      aspectClass: "aspect-[16/9] w-full max-w-[560px]",
+      label: "แนวนอน 16:9",
+    };
+  }
+  return {
+    orientation: "landscape" as CertOrientation,
+    width: 841.89,
+    height: 595.28,
+    contentMaxW: 700,
+    isPortrait: false,
+    aspectClass: "aspect-[297/210] w-full max-w-[540px]",
+    label: "แนวนอน A4",
+  };
+}
 
 export interface CertificateRenderData {
   recipientName: string;
@@ -262,11 +319,11 @@ export async function generateCertificatePdfBytes(
   };
 
   for (const item of items) {
-    const isPortrait = item.orientation === "portrait";
-    // A4 Landscape: 841.89 x 595.28 pt | A4 Portrait: 595.28 x 841.89 pt
-    const pageWidth = isPortrait ? 595.28 : 841.89;
-    const pageHeight = isPortrait ? 841.89 : 595.28;
-    const contentMaxW = isPortrait ? 475 : 700;
+    const dims = getPageDimensions(item.orientation);
+    const isPortrait = dims.isPortrait;
+    const pageWidth = dims.width;
+    const pageHeight = dims.height;
+    const contentMaxW = dims.contentMaxW;
 
     // =========================================================================
     // PAGE 1: FRONT OF CERTIFICATE
@@ -290,7 +347,7 @@ export async function generateCertificatePdfBytes(
     const rawCode = normalizeVerifyCode(item.verifyCode);
 
     // Resolve layout coordinates (custom dragged positions or default for orientation)
-    const orientation: CertOrientation = isPortrait ? "portrait" : "landscape";
+    const orientation: CertOrientation = dims.orientation;
     const layout = item.layout || getDefaultLayout(orientation);
 
     // 1. Recipient Name

@@ -43,6 +43,8 @@ import { formatThaiDate } from "@/lib/thai";
 import {
   CertOrientation,
   generateCertificatePdfBytes,
+  getPageDimensions,
+  normalizeOrientation,
   openPdfInNewTab,
 } from "@/lib/pdf";
 import { buildCertificateDataForAssignment } from "@/lib/certHelper";
@@ -294,7 +296,14 @@ export function MyProjectsTab({ user }: Props) {
         if (img.naturalHeight > img.naturalWidth) {
           handleChangeOrientation("portrait");
         } else {
-          handleChangeOrientation("landscape");
+          const ratio = img.naturalWidth / Math.max(1, img.naturalHeight);
+          if (ratio >= 1.62) {
+            handleChangeOrientation("landscape-16-9");
+          } else if (ratio <= 1.37) {
+            handleChangeOrientation("landscape-4-3");
+          } else {
+            handleChangeOrientation("landscape");
+          }
         }
       };
       img.src = url;
@@ -317,7 +326,7 @@ export function MyProjectsTab({ user }: Props) {
     setTemplateId(id);
     const found = templates.find((t) => String(t.id) === id);
     if (found && !newTplFile) {
-      handleChangeOrientation(found._orientation === "portrait" ? "portrait" : "landscape");
+      handleChangeOrientation(normalizeOrientation(found._orientation));
     }
   };
 
@@ -399,8 +408,7 @@ export function MyProjectsTab({ user }: Props) {
     setRecipientsOnly(isRecipientsOnlyProject(p));
     setTemplateId(p._cert_template ? String(p._cert_template) : String(templates[0]?.id || ""));
     setSignatureId(p._signature_id ? String(p._signature_id) : String(signatures[0]?.id || ""));
-    const orient: CertOrientation =
-      p._orientation === "portrait" ? "portrait" : "landscape";
+    const orient = normalizeOrientation(p._orientation);
     setOrientation(orient);
     setLayoutConfig(parseLayoutConfig(p._layout_config, orient));
     handleSelectNewTemplateFile(null);
@@ -930,23 +938,25 @@ export function MyProjectsTab({ user }: Props) {
                     </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
-                        p._orientation === "portrait"
-                          ? "bg-amber-50 text-amber-800 border border-amber-200"
-                          : "bg-gdms-navy100 text-gdms-navy800"
-                      }`}
-                    >
-                      {p._orientation === "portrait" ? (
-                        <>
-                          <RectangleVertical className="w-3 h-3" /> แนวตั้ง
-                        </>
-                      ) : (
-                        <>
-                          <RectangleHorizontal className="w-3 h-3" /> แนวนอน
-                        </>
-                      )}
-                    </span>
+                    {(() => {
+                      const d = getPageDimensions(p._orientation);
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
+                            d.isPortrait
+                              ? "bg-amber-50 text-amber-800 border border-amber-200"
+                              : "bg-gdms-navy100 text-gdms-navy800"
+                          }`}
+                        >
+                          {d.isPortrait ? (
+                            <RectangleVertical className="w-3 h-3" />
+                          ) : (
+                            <RectangleHorizontal className="w-3 h-3" />
+                          )}
+                          {d.label}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-3 text-gdms-muted whitespace-nowrap">
                     {formatThaiDate(p._date_start_training)}
@@ -1037,42 +1047,69 @@ export function MyProjectsTab({ user }: Props) {
             <form onSubmit={handleCreateProject} className="grid grid-cols-1 lg:grid-cols-12">
               {/* LEFT: Project Form */}
               <div className="lg:col-span-6 p-5 sm:p-6 space-y-3.5 text-sm border-b lg:border-b-0 lg:border-r border-gdms-line max-h-[78vh] overflow-y-auto">
-                {/* Orientation Selector */}
+                {/* Orientation & Aspect Ratio Selector */}
                 <div>
                   <label className="block text-xs font-semibold text-gdms-navy800 mb-1.5">
-                    รูปแบบหน้ากระดาษใบประกาศ (A4)
+                    รูปแบบและสัดส่วนหน้ากระดาษใบประกาศ
                   </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleChangeOrientation("landscape")}
-                      className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition ${
-                        orientation === "landscape"
-                          ? "border-gdms-navy800 bg-gdms-navy50 text-gdms-navy800 shadow-xs"
-                          : "border-gdms-line bg-white text-gdms-muted hover:border-gdms-navy600/40"
-                      }`}
-                    >
-                      <RectangleHorizontal className="w-4 h-4 text-gdms-gold" />
-                      <span>แนวนอน (A4 Landscape)</span>
-                      {orientation === "landscape" && (
-                        <CheckCircle2 className="w-4 h-4 text-gdms-navy800" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleChangeOrientation("portrait")}
-                      className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border-2 text-xs font-semibold transition ${
-                        orientation === "portrait"
-                          ? "border-gdms-navy800 bg-gdms-navy50 text-gdms-navy800 shadow-xs"
-                          : "border-gdms-line bg-white text-gdms-muted hover:border-gdms-navy600/40"
-                      }`}
-                    >
-                      <RectangleVertical className="w-4 h-4 text-gdms-gold" />
-                      <span>แนวตั้ง (A4 Portrait)</span>
-                      {orientation === "portrait" && (
-                        <CheckCircle2 className="w-4 h-4 text-gdms-navy800" />
-                      )}
-                    </button>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(
+                      [
+                        {
+                          value: "landscape" as CertOrientation,
+                          label: "แนวนอน A4",
+                          sub: "297×210 mm",
+                          portrait: false,
+                        },
+                        {
+                          value: "landscape-4-3" as CertOrientation,
+                          label: "แนวนอน 4:3",
+                          sub: "สัดส่วน 4:3",
+                          portrait: false,
+                        },
+                        {
+                          value: "landscape-16-9" as CertOrientation,
+                          label: "แนวนอน 16:9",
+                          sub: "จอกว้าง 16:9",
+                          portrait: false,
+                        },
+                        {
+                          value: "portrait" as CertOrientation,
+                          label: "แนวตั้ง A4",
+                          sub: "210×297 mm",
+                          portrait: true,
+                        },
+                      ]
+                    ).map((opt) => {
+                      const active = orientation === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => handleChangeOrientation(opt.value)}
+                          className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-2 rounded-lg border-2 text-xs font-semibold transition ${
+                            active
+                              ? "border-gdms-navy800 bg-gdms-navy50 text-gdms-navy800 shadow-xs"
+                              : "border-gdms-line bg-white text-gdms-muted hover:border-gdms-navy600/40"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1">
+                            {opt.portrait ? (
+                              <RectangleVertical className="w-3.5 h-3.5 text-gdms-gold" />
+                            ) : (
+                              <RectangleHorizontal className="w-3.5 h-3.5 text-gdms-gold" />
+                            )}
+                            <span>{opt.label}</span>
+                            {active && (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-gdms-navy800" />
+                            )}
+                          </div>
+                          <span className="text-[10px] font-normal opacity-75">
+                            {opt.sub}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

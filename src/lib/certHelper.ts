@@ -6,7 +6,7 @@ import {
   SignatureRow,
   UserAssignProjectRow,
 } from "./supabase";
-import { CertificateRenderData } from "./pdf";
+import { CertificateRenderData, normalizeOrientation } from "./pdf";
 import { parseLayoutConfig } from "./certLayout";
 
 export async function buildCertificateDataForAssignment(
@@ -41,10 +41,9 @@ export async function buildCertificateDataForAssignment(
 
   const recipientName = `${assignment._front_name || ""}${assignment._fname || ""} ${assignment._lname || ""}`.trim();
 
-  const orientation: "landscape" | "portrait" =
-    project._orientation === "portrait" || tpl?._orientation === "portrait"
-      ? "portrait"
-      : "landscape";
+  const orientation = normalizeOrientation(
+    project._orientation || tpl?._orientation
+  );
 
   return {
     recipientName,
