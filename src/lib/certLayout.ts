@@ -41,6 +41,8 @@ export interface CertificateLayoutConfig {
   showSignatureImage?: boolean;
   /** Show signer name and position text on certificate (default true) */
   showSignerName?: boolean;
+  /** Hex color for signer name and position text (default "#1d2433") */
+  signerTextColor?: string;
 }
 
 export const CUSTOM_FONT_OPTIONS: Array<{
@@ -102,6 +104,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
       customTexts: [],
       showSignatureImage: true,
       showSignerName: true,
+      signerTextColor: "#1d2433",
     };
   }
   return {
@@ -112,6 +115,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
     customTexts: [],
     showSignatureImage: true,
     showSignerName: true,
+    signerTextColor: "#1d2433",
   };
 }
 
@@ -131,6 +135,10 @@ export function parseLayoutConfig(
       customTexts: Array.isArray(parsed.customTexts) ? parsed.customTexts : [],
       showSignatureImage: parsed.showSignatureImage !== false,
       showSignerName: parsed.showSignerName !== false,
+      signerTextColor:
+        typeof parsed.signerTextColor === "string" && parsed.signerTextColor.trim()
+          ? parsed.signerTextColor.trim()
+          : "#1d2433",
     };
   } catch {
     return defaults;

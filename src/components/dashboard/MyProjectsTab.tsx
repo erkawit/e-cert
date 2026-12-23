@@ -123,6 +123,7 @@ export function MyProjectsTab({ user }: Props) {
       customTexts: prev.customTexts || [],
       showSignatureImage: prev.showSignatureImage !== false,
       showSignerName: prev.showSignerName !== false,
+      signerTextColor: prev.signerTextColor || "#1d2433",
     }));
   };
 
@@ -1683,42 +1684,90 @@ export function MyProjectsTab({ user }: Props) {
                   </div>
                 </div>
 
-                {/* Signature & Signer Name Display Toggles */}
-                <div className="p-3 bg-white rounded-xl border border-gdms-line flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-5">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
-                    <input
-                      type="checkbox"
-                      checked={layoutConfig.showSignatureImage !== false}
-                      onChange={(e) =>
-                        setLayoutConfig((prev) => ({
-                          ...prev,
-                          showSignatureImage: e.target.checked,
-                        }))
-                      }
-                      className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
-                    />
-                    <span>แสดงลายเซ็นผู้ลงนามในใบประกาศ</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
-                    <input
-                      type="checkbox"
-                      checked={layoutConfig.showSignerName !== false}
-                      onChange={(e) =>
-                        setLayoutConfig((prev) => ({
-                          ...prev,
-                          showSignerName: e.target.checked,
-                        }))
-                      }
-                      className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
-                    />
-                    <span>แสดงชื่อผู้ลงนาม (และตำแหน่ง) ในใบประกาศ</span>
-                  </label>
-                  {layoutConfig.showSignatureImage === false &&
-                    layoutConfig.showSignerName === false && (
-                      <span className="text-[11px] text-amber-700 font-medium sm:ml-auto">
-                        ซ่อนทั้งลายเซ็นและชื่อผู้ลงนามแล้ว
+                {/* Signature & Signer Name Display Toggles + Text Color */}
+                <div className="p-3 bg-white rounded-xl border border-gdms-line space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-5">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
+                      <input
+                        type="checkbox"
+                        checked={layoutConfig.showSignatureImage !== false}
+                        onChange={(e) =>
+                          setLayoutConfig((prev) => ({
+                            ...prev,
+                            showSignatureImage: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
+                      />
+                      <span>แสดงลายเซ็นผู้ลงนามในใบประกาศ</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
+                      <input
+                        type="checkbox"
+                        checked={layoutConfig.showSignerName !== false}
+                        onChange={(e) =>
+                          setLayoutConfig((prev) => ({
+                            ...prev,
+                            showSignerName: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
+                      />
+                      <span>แสดงชื่อผู้ลงนาม (และตำแหน่ง) ในใบประกาศ</span>
+                    </label>
+                    {layoutConfig.showSignatureImage === false &&
+                      layoutConfig.showSignerName === false && (
+                        <span className="text-[11px] text-amber-700 font-medium sm:ml-auto">
+                          ซ่อนทั้งลายเซ็นและชื่อผู้ลงนามแล้ว
+                        </span>
+                      )}
+                  </div>
+
+                  {layoutConfig.showSignerName !== false && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gdms-line/60">
+                      <span className="text-xs font-medium text-gdms-muted">
+                        สีตัวอักษรชื่อผู้ลงนามและตำแหน่ง
                       </span>
-                    )}
+                      <div className="flex items-center gap-1.5">
+                        {["#0b2a5b", "#1d2433", "#b8963e", "#b91c1c", "#ffffff"].map(
+                          (c) => {
+                            const currentColor = layoutConfig.signerTextColor || "#1d2433";
+                            return (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() =>
+                                  setLayoutConfig((prev) => ({
+                                    ...prev,
+                                    signerTextColor: c,
+                                  }))
+                                }
+                                style={{ backgroundColor: c }}
+                                className={`w-5 h-5 rounded-full border transition ${
+                                  currentColor.toLowerCase() === c.toLowerCase()
+                                    ? "ring-2 ring-sky-500 border-white scale-110"
+                                    : "border-slate-300"
+                                }`}
+                                title={`สี ${c}`}
+                              />
+                            );
+                          }
+                        )}
+                        <input
+                          type="color"
+                          value={layoutConfig.signerTextColor || "#1d2433"}
+                          onChange={(e) =>
+                            setLayoutConfig((prev) => ({
+                              ...prev,
+                              signerTextColor: e.target.value,
+                            }))
+                          }
+                          className="w-6 h-6 rounded cursor-pointer border border-gdms-line"
+                          title="เลือกสีตัวอักษรชื่อผู้ลงนามเอง"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Upload New Front Template (Optional) */}

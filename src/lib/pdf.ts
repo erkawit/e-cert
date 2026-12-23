@@ -518,6 +518,9 @@ export async function generateCertificatePdfBytes(
       }
 
       if (showSignerName) {
+        const signerTextColor = layout.signerTextColor
+          ? hexToRgb(layout.signerTextColor)
+          : darkInk;
         const signerBaseY = sigBoxBottomY - 18 * sigScale;
         const displaySignerName = item.signerName
           ? item.signerName.startsWith("(")
@@ -531,7 +534,7 @@ export async function generateCertificatePdfBytes(
           fontBold,
           19 * sigScale,
           contentMaxW,
-          darkInk,
+          signerTextColor,
           1.18,
           sigCenterX
         );
@@ -542,7 +545,7 @@ export async function generateCertificatePdfBytes(
           fontRegular,
           18 * sigScale,
           contentMaxW,
-          darkInk,
+          signerTextColor,
           1.18,
           sigCenterX
         );
@@ -554,7 +557,7 @@ export async function generateCertificatePdfBytes(
             fontRegular,
             18 * sigScale,
             contentMaxW,
-            darkInk,
+            signerTextColor,
             1.18,
             sigCenterX
           );
@@ -567,7 +570,7 @@ export async function generateCertificatePdfBytes(
             fontRegular,
             18 * sigScale,
             contentMaxW,
-            darkInk,
+            signerTextColor,
             1.18,
             sigCenterX
           );

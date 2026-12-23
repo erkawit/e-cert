@@ -160,6 +160,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const customTexts = layout.customTexts || [];
   const showSignatureImage = layout.showSignatureImage !== false;
   const showSignerName = layout.showSignerName !== false;
+  const signerTextColor = layout.signerTextColor || "#1d2433";
   const hasAnySignerPart = showSignatureImage || showSignerName;
 
   const updateCustomBox = (id: string, patch: Partial<CustomTextBox>) => {
@@ -354,12 +355,19 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       customTexts: customTexts.map((b) => ({ ...b, x: 0.5 })),
       showSignatureImage,
       showSignerName,
+      signerTextColor,
     });
   };
 
   const handleResetLayout = () => {
     const def = getDefaultLayout(props.orientation);
-    onChangeLayout({ ...def, customTexts, showSignatureImage, showSignerName });
+    onChangeLayout({
+      ...def,
+      customTexts,
+      showSignatureImage,
+      showSignerName,
+      signerTextColor,
+    });
   };
 
   const handleTestPdf = async () => {
@@ -713,31 +721,40 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                     {showSignerName && (
                       <>
                         <div
-                          style={{ fontSize: `${11.5 * (layout.signature.scale ?? 1)}px` }}
-                          className="font-bold text-gdms-ink"
+                          style={{
+                            fontSize: `${11.5 * (layout.signature.scale ?? 1)}px`,
+                            color: signerTextColor,
+                          }}
+                          className="font-bold"
                         >
                           {displaySignerName}
                         </div>
                         {props.signerPosition1 && (
                           <div
-                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                            className="text-gdms-ink"
+                            style={{
+                              fontSize: `${10.5 * (layout.signature.scale ?? 1)}px`,
+                              color: signerTextColor,
+                            }}
                           >
                             {props.signerPosition1}
                           </div>
                         )}
                         {props.signerPosition2 && (
                           <div
-                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                            className="text-gdms-ink"
+                            style={{
+                              fontSize: `${10.5 * (layout.signature.scale ?? 1)}px`,
+                              color: signerTextColor,
+                            }}
                           >
                             {props.signerPosition2}
                           </div>
                         )}
                         {props.signerPosition3 && (
                           <div
-                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                            className="text-gdms-ink"
+                            style={{
+                              fontSize: `${10.5 * (layout.signature.scale ?? 1)}px`,
+                              color: signerTextColor,
+                            }}
                           >
                             {props.signerPosition3}
                           </div>
