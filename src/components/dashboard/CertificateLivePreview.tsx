@@ -160,6 +160,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const customTexts = layout.customTexts || [];
   const showSignatureImage = layout.showSignatureImage !== false;
   const showSignerName = layout.showSignerName !== false;
+  const recipientTextColor = layout.recipientTextColor || "#0b2a5b";
   const signerTextColor = layout.signerTextColor || "#1d2433";
   const hasAnySignerPart = showSignatureImage || showSignerName;
 
@@ -355,6 +356,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       customTexts: customTexts.map((b) => ({ ...b, x: 0.5 })),
       showSignatureImage,
       showSignerName,
+      recipientTextColor,
       signerTextColor,
     });
   };
@@ -366,6 +368,7 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       customTexts,
       showSignatureImage,
       showSignerName,
+      recipientTextColor,
       signerTextColor,
     });
   };
@@ -534,8 +537,9 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                   <div
                     style={{
                       fontSize: `${(isPortrait ? 32 : 34) * (layout.recipient.scale ?? 1) * ptToPx}px`,
+                      color: recipientTextColor,
                     }}
-                    className="font-bold text-gdms-navy800 tracking-wide"
+                    className="font-bold tracking-wide"
                   >
                     {sampleRecipient}
                   </div>

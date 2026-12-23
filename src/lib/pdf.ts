@@ -355,6 +355,9 @@ export async function generateCertificatePdfBytes(
     const recCenterX = pageWidth * layout.recipient.x;
     const nameSize = (isPortrait ? 32 : 34) * recScale;
     const nameY = pageHeight * (1 - layout.recipient.y) - nameSize * 0.85;
+    const recipientTextColor = layout.recipientTextColor
+      ? hexToRgb(layout.recipientTextColor)
+      : navyInk;
     drawCenteredBlock(
       page,
       item.recipientName,
@@ -362,7 +365,7 @@ export async function generateCertificatePdfBytes(
       fontBold,
       nameSize,
       contentMaxW,
-      navyInk,
+      recipientTextColor,
       1.12,
       recCenterX
     );

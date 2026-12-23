@@ -60,6 +60,12 @@ import {
   getDefaultLayout,
   parseLayoutConfig,
 } from "@/lib/certLayout";
+import {
+  analyzeBackgroundColors,
+  ColorPaletteSuggestion,
+  DEFAULT_LIGHT_PALETTE,
+} from "@/lib/colorSuggest";
+import { ColorSwatchPicker } from "./ColorSwatchPicker";
 import { CertificateLivePreview } from "./CertificateLivePreview";
 import {
   CERT_TYPE_OPTIONS,
@@ -123,6 +129,7 @@ export function MyProjectsTab({ user }: Props) {
       customTexts: prev.customTexts || [],
       showSignatureImage: prev.showSignatureImage !== false,
       showSignerName: prev.showSignerName !== false,
+      recipientTextColor: prev.recipientTextColor || "#0b2a5b",
       signerTextColor: prev.signerTextColor || "#1d2433",
     }));
   };
@@ -356,6 +363,21 @@ export function MyProjectsTab({ user }: Props) {
           selectedTemplate._cert_template_real_name
         )
       : "";
+
+  const [suggestedPalette, setSuggestedPalette] =
+    useState<ColorPaletteSuggestion>(DEFAULT_LIGHT_PALETTE);
+
+  // Automatically analyze the active certificate background image to suggest matching readable text colors
+  useEffect(() => {
+    if (!showCreate) return;
+    let cancelled = false;
+    analyzeBackgroundColors(previewTemplateUrl).then((palette) => {
+      if (!cancelled) setSuggestedPalette(palette);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewTemplateUrl, showCreate]);
 
   const openCreateModal = () => {
     setEditingProject(null);
@@ -1309,6 +1331,24 @@ export function MyProjectsTab({ user }: Props) {
                   />
                 </div>
 
+                {/* Recipient Name Font Color + Recommended Palette */}
+                <div className="p-3 bg-white rounded-xl border border-gdms-line flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-gdms-navy800">
+                    สีข้อความชื่อผู้ได้รับใบประกาศ
+                  </span>
+                  <ColorSwatchPicker
+                    value={layoutConfig.recipientTextColor || "#0b2a5b"}
+                    onChange={(hex) =>
+                      setLayoutConfig((prev) => ({
+                        ...prev,
+                        recipientTextColor: hex,
+                      }))
+                    }
+                    palette={suggestedPalette}
+                    pickerTitle="เลือกสีข้อความชื่อผู้ได้รับใบประกาศเอง"
+                  />
+                </div>
+
                 {certType === "training" ? (
                   <>
                     <div>
@@ -1593,36 +1633,17 @@ export function MyProjectsTab({ user }: Props) {
                                   </button>
                                 </div>
 
-                                {/* Color Picker + Quick Swatches + Delete */}
-                                <div className="flex items-center gap-1.5">
-                                  {["#0b2a5b", "#1d2433", "#b8963e", "#b91c1c", "#ffffff"].map(
-                                    (c) => (
-                                      <button
-                                        key={c}
-                                        type="button"
-                                        onClick={() =>
-                                          handleUpdateCustomText(activeBox.id, { color: c })
-                                        }
-                                        style={{ backgroundColor: c }}
-                                        className={`w-5 h-5 rounded-full border transition ${
-                                          activeBox.color === c
-                                            ? "ring-2 ring-sky-500 border-white scale-110"
-                                            : "border-slate-300"
-                                        }`}
-                                        title={`สี ${c}`}
-                                      />
-                                    )
-                                  )}
-                                  <input
-                                    type="color"
+                                {/* Color Picker + Background-Matched Recommendations + Delete */}
+                                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
+                                  <ColorSwatchPicker
                                     value={activeBox.color || "#0b2a5b"}
-                                    onChange={(e) =>
+                                    onChange={(hex) =>
                                       handleUpdateCustomText(activeBox.id, {
-                                        color: e.target.value,
+                                        color: hex,
                                       })
                                     }
-                                    className="w-6 h-6 rounded cursor-pointer border border-gdms-line"
-                                    title="เลือกสีตัวอักษรเอง"
+                                    palette={suggestedPalette}
+                                    pickerTitle="เลือกสีตัวอักษรเอง"
                                   />
                                   <button
                                     type="button"
@@ -1728,44 +1749,17 @@ export function MyProjectsTab({ user }: Props) {
                       <span className="text-xs font-medium text-gdms-muted">
                         สีตัวอักษรชื่อผู้ลงนามและตำแหน่ง
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {["#0b2a5b", "#1d2433", "#b8963e", "#b91c1c", "#ffffff"].map(
-                          (c) => {
-                            const currentColor = layoutConfig.signerTextColor || "#1d2433";
-                            return (
-                              <button
-                                key={c}
-                                type="button"
-                                onClick={() =>
-                                  setLayoutConfig((prev) => ({
-                                    ...prev,
-                                    signerTextColor: c,
-                                  }))
-                                }
-                                style={{ backgroundColor: c }}
-                                className={`w-5 h-5 rounded-full border transition ${
-                                  currentColor.toLowerCase() === c.toLowerCase()
-                                    ? "ring-2 ring-sky-500 border-white scale-110"
-                                    : "border-slate-300"
-                                }`}
-                                title={`สี ${c}`}
-                              />
-                            );
-                          }
-                        )}
-                        <input
-                          type="color"
-                          value={layoutConfig.signerTextColor || "#1d2433"}
-                          onChange={(e) =>
-                            setLayoutConfig((prev) => ({
-                              ...prev,
-                              signerTextColor: e.target.value,
-                            }))
-                          }
-                          className="w-6 h-6 rounded cursor-pointer border border-gdms-line"
-                          title="เลือกสีตัวอักษรชื่อผู้ลงนามเอง"
-                        />
-                      </div>
+                      <ColorSwatchPicker
+                        value={layoutConfig.signerTextColor || "#1d2433"}
+                        onChange={(hex) =>
+                          setLayoutConfig((prev) => ({
+                            ...prev,
+                            signerTextColor: hex,
+                          }))
+                        }
+                        palette={suggestedPalette}
+                        pickerTitle="เลือกสีตัวอักษรชื่อผู้ลงนามเอง"
+                      />
                     </div>
                   )}
                 </div>

@@ -41,6 +41,8 @@ export interface CertificateLayoutConfig {
   showSignatureImage?: boolean;
   /** Show signer name and position text on certificate (default true) */
   showSignerName?: boolean;
+  /** Hex color for recipient name text (default "#0b2a5b") */
+  recipientTextColor?: string;
   /** Hex color for signer name and position text (default "#1d2433") */
   signerTextColor?: string;
 }
@@ -104,6 +106,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
       customTexts: [],
       showSignatureImage: true,
       showSignerName: true,
+      recipientTextColor: "#0b2a5b",
       signerTextColor: "#1d2433",
     };
   }
@@ -115,6 +118,7 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
     customTexts: [],
     showSignatureImage: true,
     showSignerName: true,
+    recipientTextColor: "#0b2a5b",
     signerTextColor: "#1d2433",
   };
 }
@@ -135,6 +139,10 @@ export function parseLayoutConfig(
       customTexts: Array.isArray(parsed.customTexts) ? parsed.customTexts : [],
       showSignatureImage: parsed.showSignatureImage !== false,
       showSignerName: parsed.showSignerName !== false,
+      recipientTextColor:
+        typeof parsed.recipientTextColor === "string" && parsed.recipientTextColor.trim()
+          ? parsed.recipientTextColor.trim()
+          : "#0b2a5b",
       signerTextColor:
         typeof parsed.signerTextColor === "string" && parsed.signerTextColor.trim()
           ? parsed.signerTextColor.trim()
