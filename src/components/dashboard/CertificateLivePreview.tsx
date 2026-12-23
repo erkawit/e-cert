@@ -25,7 +25,9 @@ import {
   DraggableBlockKey,
   getCustomFontCss,
   getDefaultLayout,
+  normalizeSignatureSize,
 } from "@/lib/certLayout";
+import { getColoredSignatureUrl } from "@/lib/signatureColor";
 import { swalLoading, swalClose, swalError } from "@/lib/swal";
 
 export interface CertificateLivePreviewProps {
@@ -162,7 +164,20 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
   const showSignerName = layout.showSignerName !== false;
   const recipientTextColor = layout.recipientTextColor || "#0b2a5b";
   const signerTextColor = layout.signerTextColor || "#1d2433";
+  const signatureColor = layout.signatureColor || "";
+  const signatureSize = normalizeSignatureSize(layout.signatureSize);
   const hasAnySignerPart = showSignatureImage || showSignerName;
+
+  const [signatureSrc, setSignatureSrc] = useState(props.signatureUrl);
+  useEffect(() => {
+    let cancelled = false;
+    getColoredSignatureUrl(props.signatureUrl, signatureColor).then((src) => {
+      if (!cancelled) setSignatureSrc(src);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.signatureUrl, signatureColor]);
 
   const updateCustomBox = (id: string, patch: Partial<CustomTextBox>) => {
     const nextList = customTexts.map((b) =>
@@ -358,6 +373,8 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       showSignerName,
       recipientTextColor,
       signerTextColor,
+      signatureColor,
+      signatureSize,
     });
   };
 
@@ -370,6 +387,8 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       showSignerName,
       recipientTextColor,
       signerTextColor,
+      signatureColor,
+      signatureSize,
     });
   };
 
@@ -706,14 +725,18 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                           height: `${36 * (layout.signature.scale ?? 1)}px`,
                           width: `${110 * (layout.signature.scale ?? 1)}px`,
                         }}
-                        className="flex items-center justify-center mb-0.5"
+                        className="relative flex items-center justify-center mb-0.5"
                       >
                         {props.signatureUrl ? (
                           <img
-                            src={props.signatureUrl}
+                            src={signatureSrc || props.signatureUrl}
                             alt="ลายเซ็นผู้ลงนาม"
                             draggable={false}
-                            className="max-h-full max-w-full object-contain pointer-events-none"
+                            style={{
+                              width: `${signatureSize}%`,
+                              height: `${signatureSize}%`,
+                            }}
+                            className="absolute bottom-0 left-1/2 -translate-x-1/2 max-w-none object-contain pointer-events-none"
                           />
                         ) : (
                           <span className="text-[9px] text-slate-400 italic">

@@ -45,6 +45,19 @@ export interface CertificateLayoutConfig {
   recipientTextColor?: string;
   /** Hex color for signer name and position text (default "#1d2433") */
   signerTextColor?: string;
+  /** Hex color for the signature image ("" = keep the original ink color) */
+  signatureColor?: string;
+  /** Signature image size in percent, independent of the signer text (50 .. 200, default 100) */
+  signatureSize?: number;
+}
+
+export const SIGNATURE_SIZE_MIN = 50;
+export const SIGNATURE_SIZE_MAX = 200;
+
+export function normalizeSignatureSize(value: unknown): number {
+  const n = Number(value ?? 100);
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(SIGNATURE_SIZE_MIN, Math.min(SIGNATURE_SIZE_MAX, Math.round(n)));
 }
 
 export const CUSTOM_FONT_OPTIONS: Array<{
@@ -147,6 +160,10 @@ export function parseLayoutConfig(
         typeof parsed.signerTextColor === "string" && parsed.signerTextColor.trim()
           ? parsed.signerTextColor.trim()
           : "#1d2433",
+      signatureColor: /^#[0-9a-fA-F]{6}$/.test(parsed.signatureColor || "")
+        ? parsed.signatureColor
+        : "",
+      signatureSize: normalizeSignatureSize(parsed.signatureSize),
     };
   } catch {
     return defaults;

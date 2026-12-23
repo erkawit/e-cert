@@ -58,7 +58,10 @@ import {
   CustomTextFont,
   createDefaultCustomText,
   getDefaultLayout,
+  normalizeSignatureSize,
   parseLayoutConfig,
+  SIGNATURE_SIZE_MAX,
+  SIGNATURE_SIZE_MIN,
 } from "@/lib/certLayout";
 import {
   analyzeBackgroundColors,
@@ -131,6 +134,8 @@ export function MyProjectsTab({ user }: Props) {
       showSignerName: prev.showSignerName !== false,
       recipientTextColor: prev.recipientTextColor || "#0b2a5b",
       signerTextColor: prev.signerTextColor || "#1d2433",
+      signatureColor: prev.signatureColor || "",
+      signatureSize: normalizeSignatureSize(prev.signatureSize),
     }));
   };
 
@@ -1743,6 +1748,75 @@ export function MyProjectsTab({ user }: Props) {
                         </span>
                       )}
                   </div>
+
+                  {layoutConfig.showSignatureImage !== false && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gdms-line/60">
+                        <span className="text-xs font-medium text-gdms-muted">
+                          สีลายเซ็น
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLayoutConfig((prev) => ({ ...prev, signatureColor: "" }))
+                            }
+                            className={`px-2 py-0.5 rounded-full border text-[11px] font-medium transition ${
+                              layoutConfig.signatureColor
+                                ? "border-gdms-line text-gdms-muted hover:bg-gdms-navy50"
+                                : "border-gdms-navy800 bg-gdms-navy800 text-white"
+                            }`}
+                          >
+                            สีเดิม
+                          </button>
+                          <ColorSwatchPicker
+                            value={layoutConfig.signatureColor || "#000000"}
+                            onChange={(hex) =>
+                              setLayoutConfig((prev) => ({ ...prev, signatureColor: hex }))
+                            }
+                            palette={suggestedPalette}
+                            pickerTitle="เลือกสีลายเซ็นเอง"
+                            compact
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="signature-size"
+                          className="text-xs font-medium text-gdms-muted"
+                        >
+                          ขนาดลายเซ็น
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id="signature-size"
+                            type="range"
+                            min={SIGNATURE_SIZE_MIN}
+                            max={SIGNATURE_SIZE_MAX}
+                            step={5}
+                            value={normalizeSignatureSize(layoutConfig.signatureSize)}
+                            onChange={(e) => {
+                              const signatureSize = Number(e.target.value);
+                              setLayoutConfig((prev) => ({ ...prev, signatureSize }));
+                            }}
+                            className="w-40 accent-gdms-navy800"
+                          />
+                          <span className="w-10 text-right text-xs font-mono text-gdms-navy800">
+                            {normalizeSignatureSize(layoutConfig.signatureSize)}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLayoutConfig((prev) => ({ ...prev, signatureSize: 100 }))
+                            }
+                            className="text-[11px] text-gdms-navy800 hover:underline font-medium"
+                          >
+                            รีเซ็ต
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   {layoutConfig.showSignerName !== false && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gdms-line/60">

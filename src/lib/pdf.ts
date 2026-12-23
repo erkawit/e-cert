@@ -4,7 +4,12 @@ import QRCode from "qrcode";
 import JsBarcode from "jsbarcode";
 import { formatThaiDate, toThaiDigits } from "./thai";
 import { formatVerifyCode, normalizeVerifyCode } from "./verifyCode";
-import { CertificateLayoutConfig, getDefaultLayout } from "./certLayout";
+import {
+  CertificateLayoutConfig,
+  getDefaultLayout,
+  normalizeSignatureSize,
+} from "./certLayout";
+import { getColoredSignatureUrl } from "./signatureColor";
 
 export type CertOrientation =
   | "landscape"
@@ -503,17 +508,22 @@ export async function generateCertificatePdfBytes(
       const sigBoxBottomY = showSignatureImage ? sigTopY - sigBoxMaxH : sigTopY;
 
       if (showSignatureImage) {
-        const sigImg = await getImage(item.signatureUrl);
+        const sigImg = await getImage(
+          await getColoredSignatureUrl(item.signatureUrl, layout.signatureColor)
+        );
         if (sigImg) {
+          // Grows upward from the signer name, so the text below never moves
+          const imageScale = normalizeSignatureSize(layout.signatureSize) / 100;
+          const imageMaxH = sigBoxMaxH * imageScale;
           const fitted = fitAspectRatio(
             sigImg.width,
             sigImg.height,
-            sigBoxMaxW,
-            sigBoxMaxH
+            sigBoxMaxW * imageScale,
+            imageMaxH
           );
           page.drawImage(sigImg, {
             x: sigCenterX - fitted.width / 2,
-            y: sigBoxBottomY + (sigBoxMaxH - fitted.height) / 2,
+            y: sigBoxBottomY + (imageMaxH - fitted.height) / 2,
             width: fitted.width,
             height: fitted.height,
           });
