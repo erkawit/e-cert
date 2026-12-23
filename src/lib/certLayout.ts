@@ -37,6 +37,10 @@ export interface CertificateLayoutConfig {
   dateBlock: BlockPosition;
   signature: BlockPosition;
   customTexts?: CustomTextBox[];
+  /** Show handwritten signature image on certificate (default true) */
+  showSignatureImage?: boolean;
+  /** Show signer name and position text on certificate (default true) */
+  showSignerName?: boolean;
 }
 
 export const CUSTOM_FONT_OPTIONS: Array<{
@@ -96,6 +100,8 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
       dateBlock: { x: 0.5, y: 0.59, scale: 1 },
       signature: { x: 0.5, y: 0.72, scale: 1 },
       customTexts: [],
+      showSignatureImage: true,
+      showSignerName: true,
     };
   }
   return {
@@ -104,6 +110,8 @@ export function getDefaultLayout(orientation: CertOrientation): CertificateLayou
     dateBlock: { x: 0.5, y: 0.585, scale: 1 },
     signature: { x: 0.5, y: 0.695, scale: 1 },
     customTexts: [],
+    showSignatureImage: true,
+    showSignerName: true,
   };
 }
 
@@ -121,6 +129,8 @@ export function parseLayoutConfig(
       dateBlock: { ...defaults.dateBlock, ...(parsed.dateBlock || {}) },
       signature: { ...defaults.signature, ...(parsed.signature || {}) },
       customTexts: Array.isArray(parsed.customTexts) ? parsed.customTexts : [],
+      showSignatureImage: parsed.showSignatureImage !== false,
+      showSignerName: parsed.showSignerName !== false,
     };
   } catch {
     return defaults;

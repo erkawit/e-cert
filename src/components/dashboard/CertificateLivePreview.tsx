@@ -158,6 +158,9 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
     : "(ชื่อผู้ลงนามรับรอง)";
 
   const customTexts = layout.customTexts || [];
+  const showSignatureImage = layout.showSignatureImage !== false;
+  const showSignerName = layout.showSignerName !== false;
+  const hasAnySignerPart = showSignatureImage || showSignerName;
 
   const updateCustomBox = (id: string, patch: Partial<CustomTextBox>) => {
     const nextList = customTexts.map((b) =>
@@ -349,12 +352,14 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
       dateBlock: { ...layout.dateBlock, x: 0.5 },
       signature: { ...layout.signature, x: 0.5 },
       customTexts: customTexts.map((b) => ({ ...b, x: 0.5 })),
+      showSignatureImage,
+      showSignerName,
     });
   };
 
   const handleResetLayout = () => {
     const def = getDefaultLayout(props.orientation);
-    onChangeLayout({ ...def, customTexts });
+    onChangeLayout({ ...def, customTexts, showSignatureImage, showSignerName });
   };
 
   const handleTestPdf = async () => {
@@ -667,73 +672,81 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
                 );
               })}
 
-              {/* 4. Draggable Signature & Signer Block */}
-              <div
-                style={{
-                  left: `${layout.signature.x * 100}%`,
-                  top: `${layout.signature.y * 100}%`,
-                  width: "70%",
-                }}
-                onPointerDown={(e) => handlePointerDown("signature", e)}
-                onPointerMove={(e) => handlePointerMove("signature", e)}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                className={blockClass("signature")}
-                title="ลากเพื่อขยับตำแหน่งลายเซ็นและผู้ลงนาม"
-              >
-                <div className="flex flex-col items-center text-center leading-tight">
-                  <div
-                    style={{
-                      height: `${36 * (layout.signature.scale ?? 1)}px`,
-                      width: `${110 * (layout.signature.scale ?? 1)}px`,
-                    }}
-                    className="flex items-center justify-center mb-0.5"
-                  >
-                    {props.signatureUrl ? (
-                      <img
-                        src={props.signatureUrl}
-                        alt="ลายเซ็นผู้ลงนาม"
-                        draggable={false}
-                        className="max-h-full max-w-full object-contain pointer-events-none"
-                      />
-                    ) : (
-                      <span className="text-[9px] text-slate-400 italic">
-                        (ไม่มีรูปลายเซ็น)
-                      </span>
+              {/* 4. Draggable Signature & Signer Block (independently toggleable) */}
+              {hasAnySignerPart && (
+                <div
+                  style={{
+                    left: `${layout.signature.x * 100}%`,
+                    top: `${layout.signature.y * 100}%`,
+                    width: "70%",
+                  }}
+                  onPointerDown={(e) => handlePointerDown("signature", e)}
+                  onPointerMove={(e) => handlePointerMove("signature", e)}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  className={blockClass("signature")}
+                  title="ลากเพื่อขยับตำแหน่งลายเซ็นและผู้ลงนาม"
+                >
+                  <div className="flex flex-col items-center text-center leading-tight">
+                    {showSignatureImage && (
+                      <div
+                        style={{
+                          height: `${36 * (layout.signature.scale ?? 1)}px`,
+                          width: `${110 * (layout.signature.scale ?? 1)}px`,
+                        }}
+                        className="flex items-center justify-center mb-0.5"
+                      >
+                        {props.signatureUrl ? (
+                          <img
+                            src={props.signatureUrl}
+                            alt="ลายเซ็นผู้ลงนาม"
+                            draggable={false}
+                            className="max-h-full max-w-full object-contain pointer-events-none"
+                          />
+                        ) : (
+                          <span className="text-[9px] text-slate-400 italic">
+                            (ไม่มีรูปลายเซ็น)
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {showSignerName && (
+                      <>
+                        <div
+                          style={{ fontSize: `${11.5 * (layout.signature.scale ?? 1)}px` }}
+                          className="font-bold text-gdms-ink"
+                        >
+                          {displaySignerName}
+                        </div>
+                        {props.signerPosition1 && (
+                          <div
+                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
+                            className="text-gdms-ink"
+                          >
+                            {props.signerPosition1}
+                          </div>
+                        )}
+                        {props.signerPosition2 && (
+                          <div
+                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
+                            className="text-gdms-ink"
+                          >
+                            {props.signerPosition2}
+                          </div>
+                        )}
+                        {props.signerPosition3 && (
+                          <div
+                            style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
+                            className="text-gdms-ink"
+                          >
+                            {props.signerPosition3}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
-                  <div
-                    style={{ fontSize: `${11.5 * (layout.signature.scale ?? 1)}px` }}
-                    className="font-bold text-gdms-ink"
-                  >
-                    {displaySignerName}
-                  </div>
-                  {props.signerPosition1 && (
-                    <div
-                      style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                      className="text-gdms-ink"
-                    >
-                      {props.signerPosition1}
-                    </div>
-                  )}
-                  {props.signerPosition2 && (
-                    <div
-                      style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                      className="text-gdms-ink"
-                    >
-                      {props.signerPosition2}
-                    </div>
-                  )}
-                  {props.signerPosition3 && (
-                    <div
-                      style={{ fontSize: `${10.5 * (layout.signature.scale ?? 1)}px` }}
-                      className="text-gdms-ink"
-                    >
-                      {props.signerPosition3}
-                    </div>
-                  )}
                 </div>
-              </div>
+              )}
             </>
           ) : (
             /* Back Page Preview (Custom Back Image OR System-Generated) */
@@ -805,9 +818,24 @@ export function CertificateLivePreview(props: CertificateLivePreviewProps) {
               </>
             ) : (
               <>
-                <span>กำลังเลือก: {BLOCK_LABELS[selectedBlock]}</span>
+                <span>
+                  กำลังเลือก:{" "}
+                  {BLOCK_LABELS[
+                    selectedBlock === "signature" && !hasAnySignerPart
+                      ? "recipient"
+                      : selectedBlock
+                  ]}
+                </span>
                 <span className="font-mono text-[10px] text-gdms-muted">
-                  ({Math.round((layout[selectedBlock].scale ?? 1) * 100)}%)
+                  (
+                  {Math.round(
+                    (layout[
+                      selectedBlock === "signature" && !hasAnySignerPart
+                        ? "recipient"
+                        : selectedBlock
+                    ].scale ?? 1) * 100
+                  )}
+                  %)
                 </span>
               </>
             )}

@@ -487,83 +487,92 @@ export async function generateCertificatePdfBytes(
       }
     }
 
-    // 5. Signature & Signer Block (aspect-ratio preserved)
-    const sigScale = layout.signature.scale ?? 1;
-    const sigCenterX = pageWidth * layout.signature.x;
-    const sigBoxMaxW = (isPortrait ? 160 : 165) * sigScale;
-    const sigBoxMaxH = (isPortrait ? 60 : 58) * sigScale;
-    const sigTopY = pageHeight * (1 - layout.signature.y);
-    const sigBoxBottomY = sigTopY - sigBoxMaxH;
+    // 5. Signature & Signer Block (aspect-ratio preserved, independently toggleable)
+    const showSignatureImage = layout.showSignatureImage !== false;
+    const showSignerName = layout.showSignerName !== false;
 
-    const sigImg = await getImage(item.signatureUrl);
-    if (sigImg) {
-      const fitted = fitAspectRatio(
-        sigImg.width,
-        sigImg.height,
-        sigBoxMaxW,
-        sigBoxMaxH
-      );
-      page.drawImage(sigImg, {
-        x: sigCenterX - fitted.width / 2,
-        y: sigBoxBottomY + (sigBoxMaxH - fitted.height) / 2,
-        width: fitted.width,
-        height: fitted.height,
-      });
-    }
+    if (showSignatureImage || showSignerName) {
+      const sigScale = layout.signature.scale ?? 1;
+      const sigCenterX = pageWidth * layout.signature.x;
+      const sigBoxMaxW = (isPortrait ? 160 : 165) * sigScale;
+      const sigBoxMaxH = (isPortrait ? 60 : 58) * sigScale;
+      const sigTopY = pageHeight * (1 - layout.signature.y);
+      const sigBoxBottomY = showSignatureImage ? sigTopY - sigBoxMaxH : sigTopY;
 
-    const signerBaseY = sigBoxBottomY - 18 * sigScale;
-    const displaySignerName = item.signerName
-      ? item.signerName.startsWith("(")
-        ? item.signerName
-        : `(${item.signerName})`
-      : "";
-    drawCenteredBlock(
-      page,
-      displaySignerName,
-      signerBaseY,
-      fontBold,
-      19 * sigScale,
-      contentMaxW,
-      darkInk,
-      1.18,
-      sigCenterX
-    );
-    drawCenteredBlock(
-      page,
-      item.signerPosition1,
-      signerBaseY - 21 * sigScale,
-      fontRegular,
-      18 * sigScale,
-      contentMaxW,
-      darkInk,
-      1.18,
-      sigCenterX
-    );
-    if (item.signerPosition2) {
-      drawCenteredBlock(
-        page,
-        item.signerPosition2,
-        signerBaseY - 41 * sigScale,
-        fontRegular,
-        18 * sigScale,
-        contentMaxW,
-        darkInk,
-        1.18,
-        sigCenterX
-      );
-    }
-    if (item.signerPosition3) {
-      drawCenteredBlock(
-        page,
-        item.signerPosition3,
-        signerBaseY - 61 * sigScale,
-        fontRegular,
-        18 * sigScale,
-        contentMaxW,
-        darkInk,
-        1.18,
-        sigCenterX
-      );
+      if (showSignatureImage) {
+        const sigImg = await getImage(item.signatureUrl);
+        if (sigImg) {
+          const fitted = fitAspectRatio(
+            sigImg.width,
+            sigImg.height,
+            sigBoxMaxW,
+            sigBoxMaxH
+          );
+          page.drawImage(sigImg, {
+            x: sigCenterX - fitted.width / 2,
+            y: sigBoxBottomY + (sigBoxMaxH - fitted.height) / 2,
+            width: fitted.width,
+            height: fitted.height,
+          });
+        }
+      }
+
+      if (showSignerName) {
+        const signerBaseY = sigBoxBottomY - 18 * sigScale;
+        const displaySignerName = item.signerName
+          ? item.signerName.startsWith("(")
+            ? item.signerName
+            : `(${item.signerName})`
+          : "";
+        drawCenteredBlock(
+          page,
+          displaySignerName,
+          signerBaseY,
+          fontBold,
+          19 * sigScale,
+          contentMaxW,
+          darkInk,
+          1.18,
+          sigCenterX
+        );
+        drawCenteredBlock(
+          page,
+          item.signerPosition1,
+          signerBaseY - 21 * sigScale,
+          fontRegular,
+          18 * sigScale,
+          contentMaxW,
+          darkInk,
+          1.18,
+          sigCenterX
+        );
+        if (item.signerPosition2) {
+          drawCenteredBlock(
+            page,
+            item.signerPosition2,
+            signerBaseY - 41 * sigScale,
+            fontRegular,
+            18 * sigScale,
+            contentMaxW,
+            darkInk,
+            1.18,
+            sigCenterX
+          );
+        }
+        if (item.signerPosition3) {
+          drawCenteredBlock(
+            page,
+            item.signerPosition3,
+            signerBaseY - 61 * sigScale,
+            fontRegular,
+            18 * sigScale,
+            contentMaxW,
+            darkInk,
+            1.18,
+            sigCenterX
+          );
+        }
+      }
     }
 
     // Optional Diagonal Watermark on Front Page (bottom-left to top-right)

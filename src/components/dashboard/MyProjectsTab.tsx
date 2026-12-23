@@ -121,6 +121,8 @@ export function MyProjectsTab({ user }: Props) {
     setLayoutConfig((prev) => ({
       ...getDefaultLayout(next),
       customTexts: prev.customTexts || [],
+      showSignatureImage: prev.showSignatureImage !== false,
+      showSignerName: prev.showSignerName !== false,
     }));
   };
 
@@ -1665,7 +1667,11 @@ export function MyProjectsTab({ user }: Props) {
                     <select
                       value={signatureId}
                       onChange={(e) => setSignatureId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
+                      disabled={
+                        layoutConfig.showSignatureImage === false &&
+                        layoutConfig.showSignerName === false
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-gdms-line bg-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-gdms-navy600"
                     >
                       {signatures.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -1675,6 +1681,44 @@ export function MyProjectsTab({ user }: Props) {
                       ))}
                     </select>
                   </div>
+                </div>
+
+                {/* Signature & Signer Name Display Toggles */}
+                <div className="p-3 bg-white rounded-xl border border-gdms-line flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-5">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
+                    <input
+                      type="checkbox"
+                      checked={layoutConfig.showSignatureImage !== false}
+                      onChange={(e) =>
+                        setLayoutConfig((prev) => ({
+                          ...prev,
+                          showSignatureImage: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
+                    />
+                    <span>แสดงลายเซ็นผู้ลงนามในใบประกาศ</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gdms-navy800 select-none">
+                    <input
+                      type="checkbox"
+                      checked={layoutConfig.showSignerName !== false}
+                      onChange={(e) =>
+                        setLayoutConfig((prev) => ({
+                          ...prev,
+                          showSignerName: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 rounded border-gdms-line text-gdms-navy800 focus:ring-gdms-navy600"
+                    />
+                    <span>แสดงชื่อผู้ลงนาม (และตำแหน่ง) ในใบประกาศ</span>
+                  </label>
+                  {layoutConfig.showSignatureImage === false &&
+                    layoutConfig.showSignerName === false && (
+                      <span className="text-[11px] text-amber-700 font-medium sm:ml-auto">
+                        ซ่อนทั้งลายเซ็นและชื่อผู้ลงนามแล้ว
+                      </span>
+                    )}
                 </div>
 
                 {/* Upload New Front Template (Optional) */}
